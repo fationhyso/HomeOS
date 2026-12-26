@@ -1,0 +1,9 @@
+/CasaOS/
+/CasaOS-UI/
+/beszel/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.superpowers/
+.cache/

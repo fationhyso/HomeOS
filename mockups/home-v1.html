@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CasaOS home screen mockup</title>
+<style>
+@font-face{font-family:Britti;src:url(britti-sans-regular.woff) format("woff")}
+@property --accent{syntax:"<color>";inherits:true;initial-value:#f0925e}
+:root{
+  --accent:#f0925e;
+  --ink:#fff; --ink2:rgba(255,255,255,.76);
+  --glass:rgba(22,22,28,.52); --sheet:rgba(26,26,32,.96);
+  --line:rgba(255,255,255,.1); --fill:rgba(255,255,255,.1);
+  --spring:cubic-bezier(.34,1.4,.64,1); --glide:cubic-bezier(.2,.8,.2,1);
+  transition:--accent .8s;
+}
+@supports (transition-timing-function:linear(0,1)){:root{
+  --spring:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1)}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:Britti,system-ui,sans-serif;font-size:15px;line-height:1.4;color:var(--ink);background:#15151b;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:inherit}
+input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wall{position:fixed;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity .9s,transform .6s var(--glide)}
+.wall.on{opacity:1}
+.shade{position:fixed;inset:0;background:linear-gradient(rgba(8,8,14,.22),rgba(8,8,14,.08) 40%,rgba(8,8,14,.4))}
+body.busy .wall{transform:scale(1.04)}
+#home{position:fixed;inset:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;transition:transform .5s var(--glide)}
+body.busy #home{transform:scale(.97)}
+#dim{position:fixed;inset:0;z-index:9;background:rgba(8,8,14,.5);opacity:0;pointer-events:none;transition:opacity .35s}body.busy #dim{opacity:1}
+
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(150%);box-shadow:inset 0 0 0 1px var(--line)}
+.widget{border-radius:24px;padding:18px 20px;position:relative;min-width:0}
+.widget h2{font-size:14px;font-weight:400;color:var(--ink2)}
+.wh{display:flex;justify-content:space-between;align-items:center;min-height:28px;margin-bottom:8px}
+.ib{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;transition:background .2s,transform .5s var(--spring)}
+.ib:hover{background:var(--fill)}.ib:active{transform:scale(.88);transition-duration:.1s}
+.num{font-variant-numeric:tabular-nums}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.gauges b{display:block;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.gauges span,.small{font-size:13px;color:var(--ink2)}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--accent);transform-origin:left;transition:transform .9s var(--glide)}
+.more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--glide)}
+.more.on{grid-template-rows:1fr}.more>div{overflow:hidden}
+.more p{display:flex;justify-content:space-between;font-size:13px;padding-top:10px}
+.disk{display:flex;gap:14px;align-items:center}.disk img{width:52px}
+.ok{color:#8fe3a8}
+#net{display:block;width:100%;height:58px;overflow:visible}
+#net path.l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+#net path.f{fill:var(--accent);opacity:.2}
+.rates{display:flex;gap:16px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.recs .rec{display:none}.recs .rec.on{display:block;animation:slide .45s var(--glide)}
+@keyframes slide{from{opacity:0;transform:translateX(24px)}}
+.rec img{width:44px;float:right;margin:0 0 6px 12px}
+.rec h3{font-weight:400;font-size:17px;margin-bottom:4px}
+.pill{display:inline-block;background:var(--accent);color:#17131a;border-radius:20px;padding:6px 16px;margin-top:10px;transition:transform .5s var(--spring)}
+.pill:active{transform:scale(.93)}
+.pill.q{background:var(--fill);color:#fff}
+.dots{position:absolute;right:20px;bottom:20px;display:flex;gap:2px}
+.dots button{width:20px;height:24px;display:grid;place-items:center}
+.dots button::after{content:"";width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.4);transition:width .3s var(--glide),background .3s}
+.dots .on::after{width:16px;background:#fff}
+
+.search{display:flex;align-items:center;gap:12px;height:52px;border-radius:26px;padding:0 20px;transition:background .25s,box-shadow .25s}
+.search:focus-within{background:rgba(22,22,28,.74);box-shadow:inset 0 0 0 2px var(--accent)}
+.search input{flex:1;background:none;border:0;outline:0;min-width:0}
+.search input::placeholder{color:var(--ink2)}
+.apphead{display:flex;justify-content:space-between;align-items:center}
+.apphead h1{font-size:20px;font-weight:400}
+#apps{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:26px 12px}
+.app{display:flex;flex-direction:column;align-items:center;gap:10px;touch-action:none;user-select:none;position:relative;width:100%}
+.app .pic{width:76px;height:76px;border-radius:19px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.28);transition:transform .7s var(--spring),box-shadow .3s}
+.app .pic img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
+.app .nm{font-size:14px;text-shadow:0 1px 6px rgba(0,0,0,.65)}
+.app:hover .pic{transform:translateY(-5px) scale(1.05);box-shadow:0 14px 28px rgba(0,0,0,.36)}
+.app:active .pic{transform:scale(.9);transition-duration:.12s}
+.app.off .pic img{filter:grayscale(1) brightness(.6)}
+.app.drag{z-index:5;cursor:grabbing}.app.drag .pic{transform:scale(1.14)!important;box-shadow:0 22px 40px rgba(0,0,0,.45)}
+
+.clock .t{font-size:84px;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.clock .d{color:var(--ink);margin-top:6px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink2);text-shadow:0 1px 5px rgba(0,0,0,.7)}
+.foot div{display:flex;gap:4px}
+
+/* Layout A: dock */
+.A .page{max-width:1120px;margin:auto;padding:72px 28px 150px;display:flex;flex-direction:column;gap:26px}
+.A .clock{text-align:center;order:0}.A .clock .t{cursor:pointer}
+.A .searchbox{order:1;width:min(520px,100%);margin:auto}
+.A .widgets{order:2;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:start}
+.A .widgets .widget{min-height:176px}
+.A .appsec{order:3}.A .apphead{margin-bottom:14px}
+.A .foot{order:4}
+.A .only-b,.B .only-a{display:none!important}
+#dock{position:fixed;left:50%;bottom:18px;translate:-50% 0;height:76px;border-radius:26px;padding:0 12px;display:flex;align-items:flex-end;gap:10px;z-index:4;transition:transform .5s var(--glide),opacity .3s}
+body.busy #dock{transform:translateY(120px);opacity:0}
+.dk{--z:52px;width:var(--z);height:var(--z);margin-bottom:12px;position:relative;flex:none;transition:width .12s,height .12s}
+#dock:not(.hot) .dk{transition:width .45s var(--glide),height .45s var(--glide)}
+.dk>span{display:grid;place-items:center;width:100%;height:100%;border-radius:25%;overflow:hidden;background:linear-gradient(#4a4a56,#2f2f39);box-shadow:inset 0 0 0 1px var(--line);transition:transform .7s var(--spring)}
+.dk:active>span{transform:translateY(-14px);transition-duration:.12s}
+.dk img{width:100%;height:100%;display:block}.dk svg.i{width:48%;height:48%}
+.dk em{position:absolute;bottom:calc(100% + 12px);left:50%;translate:-50% 4px;font-style:normal;font-size:13px;white-space:nowrap;background:var(--sheet);padding:5px 12px;border-radius:10px;opacity:0;pointer-events:none;transition:.18s}
+.dk:hover em,.dk:focus-visible em{opacity:1;translate:-50% 0}
+.sep{width:1px;height:40px;background:rgba(255,255,255,.2);margin:0 2px 18px}
+
+/* Layout B: side widgets */
+.B .page{max-width:1280px;margin:auto;padding:96px 28px 28px;display:grid;grid-template-columns:288px 1fr;grid-template-rows:auto auto 1fr auto;gap:18px 32px;min-height:100%}
+.B .widgets{grid-column:1;grid-row:1/4;display:flex;flex-direction:column;gap:14px}
+.B .clock{grid-column:1}.B .widgets .clock{padding:18px 20px}
+.B .clock .t{font-size:52px}
+.B .searchbox{grid-column:2;grid-row:1}
+.B .recbox{grid-column:2;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.B .appsec{grid-column:2;grid-row:3;padding-top:8px}.B .apphead{margin-bottom:18px}
+.B .foot{grid-column:1/3;grid-row:4;padding-right:0}
+#pill{position:fixed;top:20px;left:max(28px,calc(50% - 612px));height:52px;border-radius:26px;padding:0 10px;display:flex;align-items:center;gap:6px;z-index:4}
+#pill .ib{width:38px;height:38px}.menuBtn{display:none!important}
+
+/* Menus */
+.menu{position:fixed;z-index:30;min-width:210px;padding:7px;border-radius:18px;background:var(--sheet);backdrop-filter:blur(30px);box-shadow:inset 0 0 0 1px var(--line),0 18px 50px rgba(0,0,0,.45);animation:pop .38s var(--glide)}
+@keyframes pop{from{opacity:0;transform:scale(.82)}}
+.menu>button,.menu>label{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:11px;cursor:pointer}
+.menu>button:hover,.menu>label:hover{background:var(--fill)}
+.menu hr,.win hr{border:0;height:1px;background:var(--line);margin:6px 10px}
+.menu .rowx{display:flex}.menu .rowx button{flex:1;display:grid;place-items:center;height:38px;border-radius:11px}.menu .rowx button:hover{background:var(--fill)}
+.bad{color:#ff9d94}
+
+/* Windows */
+#veil{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:24px}
+#veil.on{display:grid}
+.win{width:min(980px,100%);height:min(640px,100%);border-radius:26px;background:var(--sheet);backdrop-filter:blur(40px) saturate(150%);box-shadow:inset 0 0 0 1px var(--line),0 40px 100px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden}
+.win.s{width:min(460px,100%);height:auto;max-height:100%}
+.win header{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 10px 24px;font-size:20px}
+.win .body{padding:6px 24px 24px;overflow:auto;flex:1}
+.split{display:grid;grid-template-columns:180px 1fr;gap:24px;align-items:start}
+.side button{display:block;width:100%;padding:9px 14px;border-radius:12px}.side button:hover{background:rgba(255,255,255,.06)}.side .on{background:var(--fill)}
+.side p{font-size:13px;color:var(--ink2);padding:14px 14px 6px}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+.files button{padding:14px 8px;border-radius:16px;text-align:center}.files button:hover{background:var(--fill)}
+.files svg{width:66px;display:block;margin:0 auto 6px;fill:var(--accent)}
+.set{display:flex;justify-content:space-between;align-items:center;min-height:46px;gap:16px}
+.sw{appearance:none;width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.2);position:relative;cursor:pointer;transition:background .25s;flex:none}
+.sw::after{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .5s var(--spring)}
+.sw:checked{background:var(--accent)}.sw:checked::after{transform:translateX(18px)}
+.val{background:var(--fill);border-radius:14px;padding:5px 14px;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.two button{background:var(--fill);border-radius:14px;padding:11px;text-align:center}
+.store{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px 20px}
+.store div{display:flex;align-items:center;gap:14px;padding:10px 0}.store img{width:54px;border-radius:13px}.store span{flex:1}.store .pill{margin:0}
+.term{background:rgba(0,0,0,.4);border-radius:16px;padding:18px;font:14px/1.7 ui-monospace,monospace;height:100%}
+.thumbs{display:grid;gap:12px}.thumbs button{height:112px;border-radius:18px;background-size:cover;background-position:center;transition:transform .5s var(--spring)}
+.thumbs button:active{transform:scale(.96)}.thumbs .on{box-shadow:0 0 0 3px var(--accent)}
+
+/* Mockup controls, not part of the design */
+#ctl{position:fixed;top:12px;right:12px;z-index:50;background:#fff;color:#222;border-radius:12px;padding:7px 9px;display:flex;gap:6px;align-items:center;font:13px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3)}
+body.busy #ctl{visibility:hidden}
+#ctl button{padding:5px 10px;border-radius:7px}#ctl button.on{background:#222;color:#fff}#ctl :focus-visible{outline-color:#06f}
+
+@media(max-width:1000px){.A .widgets{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){
+  #ctl{top:auto;bottom:0;right:0;left:0;border-radius:0;justify-content:center;padding:3px}
+  .clock .t{font-size:68px}
+  .A .page{padding:44px 18px 170px;gap:20px}
+  .A .widgets{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px;scrollbar-width:none}
+  .A .widgets .widget{flex:0 0 82%;scroll-snap-align:center}
+  #apps{grid-template-columns:repeat(4,1fr);gap:20px 6px}.app .pic{width:62px;height:62px;border-radius:16px}.app .nm{font-size:12px}
+  #dock{bottom:46px}
+  .foot{flex-wrap:wrap}
+  .menuBtn{display:grid!important}#pill{left:18px}
+  .B .page{display:flex;flex-direction:column;padding:88px 18px 60px}
+  .B .recbox{grid-template-columns:1fr}
+  .B .widgets{position:fixed;z-index:6;top:0;bottom:0;left:0;width:310px;padding:88px 14px 60px;overflow:auto;background:#16161c;scrollbar-width:none;transform:translateX(-102%);transition:transform .5s var(--glide)}
+  .B.sideopen .widgets{transform:none}
+  .split{grid-template-columns:1fr}.side{display:flex;overflow:auto}.side p{display:none}.side button{width:auto;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media(prefers-reduced-transparency:reduce){.glass{background:#24242c;backdrop-filter:none}.win,.menu{background:#1c1c22;backdrop-filter:none}}
+</style>
+</head>
+<body class="A">
+<div class="wall" style="background-image:url(default_wallpaper.jpg)"></div>
+<div class="wall" style="background-image:url(wallpaper01.jpg)"></div>
+<div class="wall" style="background-image:url(wallpaper02.jpg)"></div>
+<div class="shade"></div>
+
+<div id="home"><div class="page">
+  <div class="clock only-a"><button class="t" title="Switch 12/24 hour"></button><div class="d"></div></div>
+
+  <form class="searchbox" onsubmit="return false"><label class="search glass"><svg class="i"><use href="#search"/></svg><input placeholder="Search..." aria-label="Search the web"></label></form>
+
+  <div class="widgets">
+    <div class="widget glass clock only-b" data-w="Clock"><button class="t" title="Switch 12/24 hour"></button><div class="d small"></div></div>
+    <div class="widget glass" data-w="System Status">
+      <div class="wh"><h2>System Status</h2><button class="ib" id="moreBtn" aria-label="Show usage by app"><svg class="i"><use href="#down"/></svg></button></div>
+      <div class="gauges">
+        <div><b class="num" id="cpu">12%</b><span>CPU 41°C</span><div class="bar"><i id="cpub"></i></div></div>
+        <div><b class="num" id="ram">49%</b><span>RAM 16 GB</span><div class="bar"><i id="ramb"></i></div></div>
+      </div>
+      <div class="more" id="more"><div><p><span>Plex</span><span>6%</span></p><p><span>Home Assistant</span><span>3%</span></p><p><span>Immich</span><span>1%</span></p></div></div>
+    </div>
+    <div class="widget glass" data-w="Storage">
+      <div class="wh"><h2>Storage</h2><button class="ib" data-open="storage" aria-label="Storage settings"><svg class="i"><use href="#gear"/></svg></button></div>
+      <div class="disk"><img src="icons/storage.svg" alt=""><div><span class="ok">Healthy</span><div class="small">Used: 2.1 TB<br>Total: 4 TB</div></div></div>
+      <div class="bar"><i style="transform:scaleX(.53)"></i></div>
+    </div>
+    <div class="widget glass" data-w="Network Status">
+      <div class="wh"><h2>Network Status</h2><button class="small" data-menu="net">eth0</button></div>
+      <svg id="net" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="f"/><path class="l"/></svg>
+      <div class="rates num"><span id="up"></span><span id="dn"></span></div>
+    </div>
+    <div class="widget glass recs only-a">
+      <div class="rec on"><img src="icons/sync.svg" alt=""><h3>Sync your data</h3><p class="small">Use Syncthing to sync your files between multiple devices.</p><button class="pill">Open</button></div>
+      <div class="rec"><h3>Smarten up your home</h3><p class="small">A smart home experience with privacy, high speed, and localized storage.</p><button class="pill q">In development</button></div>
+      <div class="dots"><button class="on" aria-label="First card"></button><button aria-label="Second card"></button></div>
+    </div>
+    <button class="widget glass only-b" data-menu="widgets" style="padding:14px 20px">Widgets Settings</button>
+  </div>
+
+  <div class="recbox only-b">
+    <div class="widget glass"><div class="rec"><img src="icons/sync.svg" alt=""><h3>Sync your data</h3><p class="small">Use Syncthing to sync your files between multiple devices.</p><button class="pill">Open</button></div></div>
+    <div class="widget glass"><div class="rec"><h3>Smarten up your home</h3><p class="small">A smart home experience with privacy, high speed, and localized storage.</p><button class="pill q">In development</button></div></div>
+  </div>
+
+  <section class="appsec">
+    <div class="apphead"><h1>Apps</h1><div style="display:flex"><button class="ib only-a" data-menu="widgets" aria-label="Widgets Settings"><svg class="i"><use href="#sliders"/></svg></button><button class="ib" data-menu="add" aria-label="Add an app"><svg class="i"><use href="#plus"/></svg></button></div></div>
+    <div id="apps"></div>
+  </section>
+
+  <div class="foot"><span>CasaOS. Made with ❤️ by IceWhale and YOU!</span><div>
+    <button class="ib" title="Submit a feedback or report an issue"><svg class="i"><use href="#bug"/></svg></button>
+    <button class="ib" title="Join Discord"><svg class="i"><use href="#chat"/></svg></button>
+    <button class="ib" title="Visit our Github"><svg class="i"><use href="#code"/></svg></button>
+    <button class="ib" title="Share CasaOS"><svg class="i"><use href="#share"/></svg></button></div></div>
+</div></div>
+
+<nav id="dock" class="glass only-a" aria-label="Dock">
+  <button class="dk" data-open="files"><span><img src="icons/files.svg" alt=""></span><em>Files</em></button>
+  <button class="dk" data-open="store"><span><img src="icons/appstore.svg" alt=""></span><em>App Store</em></button>
+  <i class="sep"></i>
+  <button class="dk" data-open="account"><span><svg class="i"><use href="#user"/></svg></span><em>Account</em></button>
+  <button class="dk" data-open="settings"><span><svg class="i"><use href="#sliders"/></svg></span><em>Settings</em></button>
+  <button class="dk" data-open="terminal"><span><svg class="i"><use href="#term"/></svg></span><em>Terminal &amp; Logs</em></button>
+</nav>
+<nav id="pill" class="glass only-b" aria-label="Main">
+  <button class="ib menuBtn" id="sideBtn" aria-label="Show widgets"><svg class="i"><use href="#menu"/></svg></button>
+  <button class="ib" data-open="account" title="Account"><svg class="i"><use href="#user"/></svg></button>
+  <button class="ib" data-open="settings" title="Settings"><svg class="i"><use href="#sliders"/></svg></button>
+  <button class="ib" data-open="terminal" title="Terminal &amp; Logs"><svg class="i"><use href="#term"/></svg></button>
+</nav>
+<div id="dim"></div><div id="veil"></div>
+<div id="ctl"><span>Mockup</span><button data-l="A">A: Dock</button><button data-l="B">B: Side widgets</button><button id="nextWall">Next wallpaper</button></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></symbol>
+<symbol id="down" viewBox="0 0 20 20"><path d="m5.5 8 4.5 4.5L14.500 8"/></symbol>
+<symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+<symbol id="menu" viewBox="0 0 20 20"><path d="M3.500 6h13M3.500 10h13M3.500 14h13"/></symbol>
+<symbol id="user" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.200"/><path d="M4 17c.6-3.400 3-5 6-5s5.400 1.600 6 5"/></symbol>
+<symbol id="sliders" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
+<symbol id="term" viewBox="0 0 20 20"><rect x="2.500" y="3.500" width="15" height="13" rx="3"/><path d="m6 8 2.500 2L6 12M10.500 12.500H14"/></symbol>
+<symbol id="gear" viewBox="0 0 20 20"><path d="m10 2.500 6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><circle cx="10" cy="10" r="2.500"/></symbol>
+<symbol id="bug" viewBox="0 0 20 20"><rect x="6.500" y="6" width="7" height="10" rx="3.500"/><path d="M3 8l3.500 1.500M17 8l-3.500 1.500M3 15l3.500-1.500M17 15l-3.500-1.500M8 6 7 3.500M12 6l1-2.500"/></symbol>
+<symbol id="chat" viewBox="0 0 20 20"><path d="M3 5.500A2 2 0 0 1 5 3.500h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="code" viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4"/></symbol>
+<symbol id="share" viewBox="0 0 20 20"><path d="M10 12V3M6.500 6 10 3l3.500 3M4 11v5.500h12V11"/></symbol>
+<symbol id="power" viewBox="0 0 20 20"><path d="M10 3v6M6 5.500a6 6 0 1 0 8 0"/></symbol>
+<symbol id="restart" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-2-4.500M14.500 2.500v3.500H11"/></symbol>
+</defs></svg>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hash=new URLSearchParams(location.hash.slice(1));
+
+/* Apps */
+const APPS=[['Plex','Plex'],['HomeAssistant','Home Assistant'],['Immich','Immich'],['Nextcloud','Nextcloud'],['Jellyfin','Jellyfin',1],['Vaultwarden','Vaultwarden'],['Syncthing','Syncthing'],['Grafana','Grafana'],['qBittorrent','qBittorrent']];
+const grid=$('#apps');
+const add=(img,name,attr='',off='')=>grid.insertAdjacentHTML('beforeend',`<button class="app ${off}" ${attr} data-name="${name}"><span class="pic"><img src="icons/${img}" alt=""></span><span class="nm">${name}</span></button>`);
+add('files.svg','Files','data-open="files" data-sys');add('appstore.svg','App Store','data-open="store" data-sys');
+$$('[data-sys]').forEach(e=>e.classList.add('only-b'));
+APPS.forEach(([f,n,o])=>add(f+'.png',n,'',o?'off':''));
+
+/* Drag to reorder, neighbours glide */
+let drag=null,suppress=false;
+grid.addEventListener('pointerdown',e=>{const el=e.target.closest('.app');if(!el||e.button)return;
+  drag={el,x:e.clientX,y:e.clientY,gx:e.clientX-grid.getBoundingClientRect().left-el.offsetLeft,gy:e.clientY-grid.getBoundingClientRect().top-el.offsetTop,on:false}});
+addEventListener('pointermove',e=>{if(!drag)return;const d=drag;
+  if(!d.on){if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;d.on=true;d.el.classList.add('drag')}
+  const g=grid.getBoundingClientRect(),px=e.clientX-g.left,py=e.clientY-g.top;
+  const over=$$('.app',grid).find(a=>a!==d.el&&a.offsetWidth&&px>a.offsetLeft&&px<a.offsetLeft+a.offsetWidth&&py>a.offsetTop&&py<a.offsetTop+a.offsetHeight);
+  if(over){const all=$$('.app',grid),was=new Map(all.map(a=>[a,[a.offsetLeft,a.offsetTop]]));
+    all.indexOf(over)>all.indexOf(d.el)?over.after(d.el):over.before(d.el);
+    if(!calm)all.forEach(a=>{const[l,t]=was.get(a),dx=l-a.offsetLeft,dy=t-a.offsetTop;if(a!==d.el&&(dx||dy))a.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:420,easing:css('--glide')})})}
+  d.el.style.transform=`translate(${px-d.gx-d.el.offsetLeft}px,${py-d.gy-d.el.offsetTop}px)`});
+function endDrag(){if(!drag)return;const{el,on}=drag;drag=null;if(!on)return;suppress=true;setTimeout(()=>suppress=false,60);
+  const from=el.style.transform;el.style.transform='';if(!calm)el.animate([{transform:from},{transform:'none'}],{duration:600,easing:css('--spring')});el.classList.remove('drag')}
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',endDrag);
+
+/* Dock magnification */
+const dock=$('#dock'),dks=$$('.dk');let mids=[];
+dock.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse'||calm)return;mids=dks.map(k=>{const r=k.getBoundingClientRect();return r.left+r.width/2});dock.classList.add('hot')});
+dock.addEventListener('pointermove',e=>{if(!dock.classList.contains('hot'))return;dks.forEach((k,i)=>{const d=Math.min(1,Math.abs(e.clientX-mids[i])/130);k.style.setProperty('--z',52+24*(1+Math.cos(d*Math.PI))/2+'px')})});
+dock.addEventListener('pointerleave',()=>{dock.classList.remove('hot');dks.forEach(k=>k.style.removeProperty('--z'))});
+
+/* Windows grow from what was clicked */
+const folder='<svg viewBox="0 0 66 52"><path d="M4 10a6 6 0 0 1 6-6h14l7 7h25a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" opacity=".65"/><path d="M4 20h58v22a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z"/></svg>';
+const sw=(t,on=1)=>`<label class="set">${t}<input type="checkbox" class="sw" ${on?'checked':''}></label>`,vl=(t,v)=>`<div class="set">${t}<button class="val">${v}</button></div>`;
+const WINS={
+ files:['Files','',`<div class="split"><div class="side"><button class="on">Root</button><button>Gallery</button><button>Downloads</button><button>FilesDrop</button><p>Location</p><button>CasaOS-HD</button></div><div class="files">${['AppData','Documents','Downloads','Gallery','Media'].map(f=>`<button>${folder}${f}</button>`).join('')}</div></div>`],
+ store:['App Store','',`<div class="store">${APPS.map(([f,n])=>`<div><img src="icons/${f}.png" alt=""><span>${n}</span><button class="pill q">Install</button></div>`).join('')}</div>`],
+ settings:['Settings','s',sw('Show Search Bar')+vl('Search Engine','DuckDuckGo')+vl('Language','English')+vl('WebUI Port','80')+`<div class="set">Wallpaper<button class="val" data-open="wall">Change</button></div>`+sw('Show other Docker container app(s)')+sw('Show news feed from CasaOS Blog',0)+sw('Show Recommended Apps')+sw('Automount USB Drive',0)+vl('Update','Up to date')+'<div class="two"><button>Restart</button><button class="bad">Shutdown</button></div>'],
+ account:['Account','s',vl('Name','Change name')+vl('Password','Change password')+vl('Avatar','Change avatar')+'<div class="two" style="grid-template-columns:1fr"><button class="bad">Logout</button></div>'],
+ terminal:['Terminal & Logs','','<div class="term">casaos login: _</div>'],
+ storage:['Storage','s','<div class="disk"><img src="icons/storage.svg" alt=""><div style="flex:1">CasaOS-HD<div class="small">2.1 TB of 4 TB used</div><div class="bar"><i style="transform:scaleX(.53)"></i></div></div></div>'],
+ wall:['Wallpaper','s','<div class="thumbs"><button data-wall="0" aria-label="Dusk peaks" style="background-image:url(default_wallpaper.jpg)"></button><button data-wall="1" aria-label="Blue night" style="background-image:url(wallpaper01.jpg)"></button><button data-wall="2" aria-label="Violet night" style="background-image:url(wallpaper02.jpg)"></button></div>']};
+const veil=$('#veil');let from=null,shutting=false;
+const originT=w=>{if(!from||!from.isConnected||!from.offsetWidth)return'scale(.9)';const o=(from.querySelector('.pic,span')||from),a=o.getBoundingClientRect(),b=w.getBoundingClientRect();return`translate(${a.left+a.width/2-b.left-b.width/2}px,${a.top+a.height/2-b.top-b.height/2}px) scale(${a.width/b.width},${a.height/b.height})`};
+function openWin(k,src){const[t,c,h]=WINS[k];closeMenu();from=src;shutting=false;
+  veil.innerHTML=`<div class="win ${c}" role="dialog" aria-modal="true" aria-label="${t}"><header>${t}<button class="ib" id="closeWin" aria-label="Close">${ic('x')}</button></header><div class="body">${h}</div></div>`;
+  veil.classList.add('on');const w=$('.win');const s=originT(w);document.body.classList.add('busy');mark();
+  if(!calm)w.animate([{transform:s,opacity:0},{opacity:1,offset:.35},{transform:'none',opacity:1}],{duration:520,easing:css('--glide')});$('#closeWin').focus({preventScroll:true})}
+function closeWin(){const w=$('.win');if(!w||shutting)return;shutting=true;document.body.classList.remove('busy');
+  const done=()=>{veil.classList.remove('on');veil.innerHTML='';from&&from.focus({preventScroll:true})};
+  if(calm)return done();w.animate([{transform:'none',opacity:1},{opacity:1,offset:.5},{transform:originT(w),opacity:0}],{duration:320,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'}).onfinish=done}
+veil.addEventListener('click',e=>{if(e.target===veil||e.target.closest('#closeWin'))closeWin()});
+
+/* Menus */
+let menu=null;function closeMenu(){menu&&menu.remove();menu=null}
+function openMenu(html,x,y){closeMenu();menu=document.createElement('div');menu.className='menu';menu.innerHTML=html;document.body.append(menu);
+  const w=menu.offsetWidth,h=menu.offsetHeight,l=Math.max(8,Math.min(x,innerWidth-w-8)),t=y+h>innerHeight-8?Math.max(8,y-h):y;
+  menu.style.left=l+'px';menu.style.top=t+'px';menu.style.transformOrigin=`${x-l}px ${y-t}px`}
+const hidden=new Set();
+const MENUS={add:()=>'<button>Custom Install APP</button><button>Add external link/APP</button>',net:()=>'<button>eth0</button><button>wlan0</button>',
+ widgets:()=>['Clock','System Status','Storage','Network Status'].map(n=>`<label>${n}<input type="checkbox" class="sw" data-tog="${n}" ${hidden.has(n)?'':'checked'}></label>`).join('')};
+addEventListener('change',e=>{const n=e.target.dataset.tog;if(!n)return;e.target.checked?hidden.delete(n):hidden.add(n);
+  $$('[data-w]').forEach(w=>w.style.display=hidden.has(w.dataset.w)?'none':'');$('.page>.clock').style.display=hidden.has('Clock')?'none':''});
+addEventListener('contextmenu',e=>{if(e.target.closest('#ctl,#veil,.menu'))return;e.preventDefault();const a=e.target.closest('.app');
+  if(a&&'sys'in a.dataset)return;
+  openMenu(a?`<button>Open</button><button>Tips</button><button>Setting</button><button>Check then update</button><button>Export as Compose</button><button class="bad">Uninstall</button><hr><div class="rowx"><button aria-label="Restart">${ic('restart')}</button><button aria-label="Start or stop">${ic('power')}</button></div>`:'<button data-open="wall">Change wallpaper</button>',e.clientX,e.clientY)});
+addEventListener('keydown',e=>{if(e.key==='Escape')menu?closeMenu():closeWin()});
+addEventListener('click',e=>{if(suppress)return;const m=e.target.closest('[data-menu]'),o=e.target.closest('[data-open]'),w=e.target.closest('[data-wall]');
+  if(w)return setWall(+w.dataset.wall);
+  if(o)return openWin(o.dataset.open,o);
+  if(m){const r=m.getBoundingClientRect();return openMenu(MENUS[m.dataset.menu](),r.right-210,r.bottom+6)}
+  if(menu&&(!menu.contains(e.target)||e.target.closest('.menu button')))closeMenu()});
+
+/* Wallpaper sets the accent */
+const ACC=['#f0925e','#6cc4ea','#b9a3f7'];let wi=0;
+function mark(){$$('[data-wall]').forEach(b=>b.classList.toggle('on',+b.dataset.wall===wi))}
+function setWall(i){wi=i;$$('.wall').forEach((w,n)=>w.classList.toggle('on',n===i));document.documentElement.style.setProperty('--accent',ACC[i]);mark()}
+$('#nextWall').onclick=()=>setWall((wi+1)%3);
+function setLayout(l){document.body.className=l;closeMenu();veil.classList.remove('on');veil.innerHTML='';$$('#ctl [data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l===l))}
+$$('#ctl [data-l]').forEach(b=>b.onclick=()=>setLayout(b.dataset.l));
+$('#sideBtn').onclick=()=>document.body.classList.toggle('sideopen');
+$('#moreBtn').onclick=()=>$('#more').classList.toggle('on');
+$$('.dots button').forEach((b,i)=>b.onclick=()=>{$$('.dots button').forEach((x,n)=>x.classList.toggle('on',n===i));$$('.recs .rec').forEach((x,n)=>x.classList.toggle('on',n===i))});
+
+/* Clock and sample data */
+let h12=false;function tick(){const d=new Date();$$('.clock .t').forEach(t=>t.textContent=d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:h12}).replace(/ ?[ap]m/i,''));$$('.clock .d').forEach(t=>t.textContent=d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}
+$$('.clock .t').forEach(t=>t.onclick=()=>{h12=!h12;tick()});tick();setInterval(tick,5000);
+let pts=Array.from({length:24},(_,i)=>12+8*Math.sin(i/2.3)+5*Math.sin(i*1.7));
+function live(){pts.push(6+Math.random()*24);pts.shift();const c=8+Math.round(Math.random()*14),r=48+Math.round(Math.random()*3);
+  $('#cpu').textContent=c+'%';$('#ram').textContent=r+'%';$('#cpub').style.transform=`scaleX(${c/100})`;$('#ramb').style.transform=`scaleX(${r/100})`;
+  let p=`M0 ${38-pts[0]}`;for(let i=1;i<pts.length;i++){const s=100/(pts.length-1),x=i*s,m=x-s/2;p+=`C${m} ${38-pts[i-1]} ${m} ${38-pts[i]} ${x} ${38-pts[i]}`}
+  $('#net .l').setAttribute('d',p);$('#net .f').setAttribute('d',p+'L100 40L0 40Z');
+  $('#up').textContent='Up '+(pts[23]/9).toFixed(1)+' MB/s';$('#dn').textContent='Down '+(pts[23]/2).toFixed(1)+' MB/s'}
+live();setInterval(live,2500);
+
+setLayout(hash.get('layout')==='B'?'B':'A');setWall(+hash.get('wall')||0);
+if(hash.get('open'))openWin(hash.get('open'),$$(`[data-open="${hash.get('open')}"]`).find(e=>e.offsetWidth));
+</script>
+</body>
+</html>

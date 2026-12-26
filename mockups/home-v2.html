@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HomeOS mockup 2: devices and motion</title>
+<style>
+@font-face{font-family:Britti;src:url(britti-sans-regular.woff) format("woff")}
+@property --accent{syntax:"<color>";inherits:true;initial-value:#7995eb}
+:root{--accent:#7995eb;--ink2:rgba(255,255,255,.76);--glass:rgba(20,20,27,.5);--sheet:#1b1b22;--line:rgba(255,255,255,.1);--fill:rgba(255,255,255,.1);--ok:#7fdc9c;--warn:#f3c15f;--bad:#ff9d94;transition:--accent .7s}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:Britti,system-ui,sans-serif;font-size:15px;line-height:1.4;color:#fff;background:#101016;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-align:inherit}
+input{font:inherit;color:inherit}
+h1,h2,h3{font-weight:400}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.small{font-size:13px;color:var(--ink2)}.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+#walls,#stage{position:fixed;inset:0;overflow:hidden;will-change:transform}
+.wall{position:absolute;inset:0 -7%;background-size:cover;background-position:center;opacity:0;will-change:transform,opacity}
+.wall i{position:absolute;inset:0;background:inherit;opacity:0;animation:fadein .8s forwards}
+@keyframes fadein{to{opacity:1}}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(8,8,16,.34),rgba(8,8,16,.12) 45%,rgba(8,8,16,.46))}
+.page{position:absolute;inset:0;overflow:auto;scrollbar-width:none;will-change:transform}
+.inner{max-width:1120px;margin:auto;padding:92px 28px 150px;display:flex;flex-direction:column;gap:26px}
+
+.glass{background:var(--glass);backdrop-filter:blur(26px) saturate(150%);box-shadow:inset 0 0 0 1px var(--line)}
+.clock{text-align:center}.clock .t{font-size:84px;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;text-shadow:0 2px 20px rgba(0,0,0,.25)}
+.clock .d{margin-top:6px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+.search{display:flex;align-items:center;gap:12px;height:52px;border-radius:26px;padding:0 20px;width:min(520px,100%);margin:auto;transition:background .25s,box-shadow .25s}
+.search:focus-within{background:rgba(20,20,27,.76);box-shadow:inset 0 0 0 2px var(--accent)}
+.search input{flex:1;background:none;border:0;outline:0;min-width:0}.search input::placeholder{color:var(--ink2)}
+.widgets{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.widget{border-radius:24px;padding:18px 20px;position:relative;min-width:0;min-height:172px;display:block;width:100%}
+.widget h2{font-size:14px;color:var(--ink2)}
+.wh{display:flex;justify-content:space-between;align-items:center;min-height:28px;margin-bottom:8px}
+.ib{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;transition:background .2s}.ib:hover{background:var(--fill)}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:16px}.gauges b{display:block;font-weight:400;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;border-radius:3px;background:var(--accent);transform-origin:left}
+.disk{display:flex;gap:14px;align-items:center}.disk img{width:52px}
+.spark{display:block;width:100%;height:58px;overflow:hidden}.spark .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}.spark .f{fill:var(--accent);opacity:.18}
+.rates{display:flex;gap:16px;margin-top:8px}
+.pill{display:inline-block;background:var(--accent);color:#14141c;border-radius:20px;padding:7px 16px}.pill.q{background:var(--fill);color:#fff}.pill[disabled]{opacity:.55;cursor:default}
+.rec img{width:44px;float:right;margin-left:12px}.rec h3{font-size:17px;margin-bottom:4px}.rec .pill{margin-top:10px}
+.apphead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.apphead h1{font-size:20px}
+.apps{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:26px 12px}
+.empty{grid-column:1/-1;padding:26px 0;color:var(--ink2)}
+.app{display:flex;flex-direction:column;align-items:center;gap:10px;touch-action:pan-y;user-select:none;position:relative;width:100%}
+.pic{width:76px;height:76px;border-radius:19px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.28);position:relative;flex:none}
+.pic img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
+.app .nm{font-size:14px;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+.app.off .pic img{filter:grayscale(1) brightness(.6)}
+.app.drag{z-index:5;cursor:grabbing}
+.app.busy .pic img{filter:brightness(.45)}
+.ring{position:absolute;inset:0;display:none}.app.busy .ring{display:block}.ring circle{fill:none;stroke:#fff;stroke-width:5;stroke-linecap:round;transform:rotate(-90deg);transform-origin:center}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink2);text-shadow:0 1px 5px rgba(0,0,0,.7)}.foot div{display:flex;gap:4px}
+
+/* Device switcher */
+#sw{position:fixed;top:20px;left:50%;translate:-50% 0;height:48px;border-radius:24px;padding:5px;display:flex;z-index:4;max-width:calc(100vw - 24px)}
+#segs{display:flex;position:relative;overflow-x:auto;scrollbar-width:none}
+#blob{position:absolute;left:0;top:0;height:38px;width:10px;border-radius:19px;background:rgba(255,255,255,.2);will-change:transform,width}
+.seg{height:38px;padding:0 18px;border-radius:19px;display:flex;align-items:center;gap:9px;position:relative;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+#sw .ib{width:38px;height:38px}
+
+/* Dock */
+#dock{position:fixed;left:50%;bottom:18px;height:76px;border-radius:26px;padding:0 12px;display:flex;align-items:flex-end;gap:10px;z-index:4}
+.dk{width:52px;height:52px;margin-bottom:12px;position:relative;flex:none}
+.dk>span{display:grid;place-items:center;width:100%;height:100%;border-radius:25%;overflow:hidden;background:linear-gradient(#4a4a56,#2f2f39);box-shadow:inset 0 0 0 1px var(--line)}
+.dk.dev>span{background:linear-gradient(#36c48d,#0f7f74)}
+.dk img{width:100%;height:100%;display:block;pointer-events:none}.dk svg.i{width:48%;height:48%}
+.dk em{position:absolute;bottom:calc(100% + 14px);left:50%;translate:-50% 5px;font-style:normal;font-size:13px;white-space:nowrap;background:var(--sheet);padding:5px 12px;border-radius:10px;opacity:0;pointer-events:none;transition:.16s}
+.dk:hover em,.dk:focus-visible em{opacity:1;translate:-50% 0}
+.sep{width:1px;height:40px;background:rgba(255,255,255,.2);margin:0 2px 18px}
+
+/* Windows */
+#dim{position:fixed;inset:0;z-index:9;background:rgba(6,6,12,.62);opacity:0;pointer-events:none}
+#veil{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:22px}#veil.on{display:grid}
+.win{width:min(1040px,100%);height:min(720px,100%);border-radius:26px;background:var(--sheet);display:flex;flex-direction:column;overflow:hidden;will-change:transform,clip-path}
+.win.s{width:min(460px,100%);height:auto;max-height:100%}
+#ghost{position:fixed;left:0;top:0;z-index:11;pointer-events:none;display:none;border-radius:19px;overflow:hidden}#ghost>*{width:100%;height:100%;display:grid;place-items:center;object-fit:cover}
+.win header{display:flex;gap:12px;align-items:center;padding:16px 16px 10px 24px;font-size:20px}.win header span{flex:1}
+.body{padding:6px 24px 24px;overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.split{display:grid;grid-template-columns:170px 1fr;gap:24px;align-items:start}
+.side button{display:block;width:100%;padding:9px 14px;border-radius:12px}.side .on{background:var(--fill)}.side p{font-size:13px;color:var(--ink2);padding:14px 14px 6px}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.files button{padding:14px 8px;border-radius:16px;text-align:center}.files button:hover{background:var(--fill)}.files svg{width:66px;display:block;margin:0 auto 6px;fill:var(--accent)}
+.set{display:flex;justify-content:space-between;align-items:center;min-height:46px;gap:16px}
+.sw{appearance:none;width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.2);position:relative;cursor:pointer;transition:background .25s;flex:none}.sw::after{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.3,1.5,.6,1)}.sw:checked{background:var(--accent)}.sw:checked::after{transform:translateX(18px)}.sw:disabled{opacity:.4;cursor:default}
+.val{background:var(--fill);border-radius:14px;padding:5px 14px;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.two button{background:var(--fill);border-radius:14px;padding:11px;text-align:center}
+.store{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:4px 26px}.store>div{display:flex;align-items:center;gap:14px;padding:11px 0}.store img{width:54px;border-radius:13px}.store .tx{flex:1;min-width:0}
+.term{background:rgba(0,0,0,.4);border-radius:16px;padding:18px;font:14px/1.7 ui-monospace,monospace;min-height:260px;white-space:pre-wrap}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.thumbs button{font-size:13px;color:var(--ink2)}.thumbs i{display:block;height:104px;border-radius:16px;background-size:cover;background-position:center;margin-bottom:6px}.thumbs .on i{box-shadow:0 0 0 3px var(--accent)}
+.field{display:block;margin-bottom:14px}.field input{display:block;width:100%;margin-top:6px;background:var(--fill);border:0;border-radius:14px;padding:12px 16px}
+
+/* Devices */
+.panes{position:relative;flex:1;overflow:hidden}.pane{position:absolute;inset:0;overflow:auto;padding:6px 24px 28px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.tbl{display:grid;gap:2px}
+.row{display:grid;align-items:center;gap:18px;padding:13px 14px;border-radius:16px;min-height:52px;position:relative}
+.row.h{min-height:0;padding:4px 14px 8px;font-size:13px;color:var(--ink2)}
+button.row,.row.c{background:rgba(255,255,255,.05)}button.row:hover{background:rgba(255,255,255,.1)}
+.dv{grid-template-columns:minmax(150px,1.5fr) repeat(3,minmax(90px,1fr)) 100px 58px 34px;width:100%}
+.ct{grid-template-columns:minmax(150px,1.6fr) 96px minmax(80px,1fr) 80px 90px 34px}
+.nmx{display:flex;align-items:center;gap:12px;min-width:0}.nmx img{width:34px;border-radius:9px}
+.mini{display:flex;align-items:center;gap:10px}.mini .bar{flex:1;margin:0}.mini span{width:40px;text-align:right}
+.facts{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:16px}
+.range{display:flex;gap:2px;background:var(--fill);border-radius:16px;padding:3px}.range button{padding:4px 12px;border-radius:13px;font-size:13px}.range .on{background:rgba(255,255,255,.2)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}.chart{background:rgba(255,255,255,.05);border-radius:18px;padding:16px 18px;position:relative}.chart h3{font-size:14px;color:var(--ink2);display:flex;justify-content:space-between}.chart h3 b{font-weight:400;color:#fff;font-size:18px}
+.plot{position:relative;margin-top:8px;height:104px}.plot svg{width:100%;height:100%;display:block;overflow:visible}.plot .l{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}.plot .f{fill:var(--accent);opacity:.16}.plot .g{stroke:rgba(255,255,255,.1);vector-effect:non-scaling-stroke}
+.plot .x{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.5);display:none}.plot .tip{position:absolute;top:-6px;background:#34343f;border-radius:9px;padding:3px 9px;font-size:13px;white-space:nowrap;display:none;translate:-50% -50%}
+.ax{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);margin-top:6px}
+.sech{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sech input{background:var(--fill);border:0;border-radius:14px;padding:7px 14px;width:170px}
+
+/* Menus */
+.menu{position:fixed;z-index:30;min-width:220px;padding:7px;border-radius:18px;background:#26262f;box-shadow:inset 0 0 0 1px var(--line),0 18px 50px rgba(0,0,0,.5)}
+.menu>button,.menu>label{display:flex;width:100%;justify-content:space-between;align-items:center;gap:20px;padding:9px 12px;border-radius:11px;cursor:pointer}.menu>button:hover,.menu>label:hover{background:var(--fill)}
+.menu hr{border:0;height:1px;background:var(--line);margin:6px 10px}.menu .pill{width:100%;text-align:center;border-radius:12px;background:var(--accent)!important;justify-content:center;margin-top:6px}.menu p{padding:8px 12px 4px;font-size:13px;color:var(--ink2)}
+.rowx{display:flex}.rowx button{flex:1;display:grid;place-items:center;height:38px;border-radius:11px}.rowx button:hover{background:var(--fill)}
+.badt{color:var(--bad)}
+#toast{position:fixed;left:50%;bottom:112px;translate:-50% 0;background:#26262f;border-radius:16px;padding:11px 20px;z-index:40;opacity:0;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#tag{position:fixed;right:18px;top:34px;font-size:12px;color:var(--ink2);z-index:3}
+
+@media(max-width:1000px){.widgets{grid-template-columns:1fr 1fr}.dv{grid-template-columns:minmax(130px,1.4fr) 1fr 1fr 34px}.dv>:nth-child(4),.dv>:nth-child(5),.dv>:nth-child(6){display:none}}
+@media(max-width:700px){.clock .t{font-size:66px}.inner{padding:88px 18px 130px;gap:20px}
+ .widgets{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:0 18px;scrollbar-width:none}.widget{flex:0 0 82%;scroll-snap-align:center}
+ .apps{grid-template-columns:repeat(4,1fr);gap:20px 6px}.pic{width:62px;height:62px;border-radius:16px}.app .nm{font-size:12px}
+ #dock{gap:7px;padding:0 9px}.dk{width:44px;height:44px}.sep{display:none}.foot{flex-wrap:wrap}#tag{display:none}
+ #veil{padding:10px}.split{grid-template-columns:1fr}.side{display:flex;overflow:auto}.side p{display:none}.side button{width:auto;white-space:nowrap}
+ .charts{grid-template-columns:1fr}.ct{grid-template-columns:1fr 80px 34px}.ct>:nth-child(3),.ct>:nth-child(4),.ct>:nth-child(5){display:none}.pane,.body{padding-left:16px;padding-right:16px}}
+@media(max-height:820px) and (min-width:701px){.inner{padding-top:80px;gap:16px}.clock .t{font-size:54px}.clock .d{margin-top:2px}.search{height:46px}.widget{min-height:146px;padding:14px 18px}.wh{margin-bottom:4px}.spark{height:46px}.apphead{margin-bottom:6px}.pic{width:68px;height:68px;border-radius:17px}.app{gap:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media(prefers-reduced-transparency:reduce){.glass{background:#22222b;backdrop-filter:none}}
+</style>
+</head>
+<body>
+<div id="walls"></div>
+<main id="stage"></main>
+<nav id="sw" class="glass" aria-label="Choose device"><div id="segs"><i id="blob"></i></div><button class="ib" data-open="add" aria-label="Add device"><svg class="i"><use href="#plus"/></svg></button></nav>
+<nav id="dock" class="glass" aria-label="Dock">
+ <button class="dk" data-open="files"><span><img src="icons/files.svg" alt=""></span><em>Files</em></button>
+ <button class="dk" data-open="store"><span><img src="icons/appstore.svg" alt=""></span><em>App Store</em></button>
+ <button class="dk dev" data-open="devices"><span><svg class="i"><use href="#rack"/></svg></span><em>Devices</em></button>
+ <i class="sep"></i>
+ <button class="dk" data-open="account"><span><svg class="i"><use href="#user"/></svg></span><em>Account</em></button>
+ <button class="dk" data-open="settings"><span><svg class="i"><use href="#sliders"/></svg></span><em>Settings</em></button>
+ <button class="dk" data-open="terminal"><span><svg class="i"><use href="#term"/></svg></span><em>Terminal &amp; Logs</em></button>
+</nav>
+<span id="tag">Mockup with simulated data</span>
+<div id="dim"></div><div id="veil"></div><div id="ghost"></div><div id="toast" role="status"></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></symbol>
+<symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="x" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+<symbol id="back" viewBox="0 0 20 20"><path d="m12 4.500-5.500 5.500 5.500 5.500"/></symbol>
+<symbol id="right" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></symbol>
+<symbol id="more" viewBox="0 0 20 20"><path d="M10 5h.01M10 10h.01M10 15h.01" stroke-width="2.600"/></symbol>
+<symbol id="bell" viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.500 1h-13zM8.500 17h3"/></symbol>
+<symbol id="rack" viewBox="0 0 20 20"><rect x="3" y="3.500" width="14" height="5.500" rx="1.800"/><rect x="3" y="11" width="14" height="5.500" rx="1.800"/><path d="M6 6.250h.01M6 13.750h.01M9.500 6.250H14M9.500 13.750H14"/></symbol>
+<symbol id="user" viewBox="0 0 20 20"><circle cx="10" cy="7" r="3.200"/><path d="M4 17c.6-3.400 3-5 6-5s5.400 1.600 6 5"/></symbol>
+<symbol id="sliders" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
+<symbol id="term" viewBox="0 0 20 20"><rect x="2.500" y="3.500" width="15" height="13" rx="3"/><path d="m6 8 2.500 2L6 12M10.500 12.500H14"/></symbol>
+<symbol id="gear" viewBox="0 0 20 20"><path d="m10 2.500 6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><circle cx="10" cy="10" r="2.500"/></symbol>
+<symbol id="bug" viewBox="0 0 20 20"><rect x="6.500" y="6" width="7" height="10" rx="3.500"/><path d="M3 8l3.500 1.500M17 8l-3.500 1.500M3 15l3.500-1.500M17 15l-3.500-1.500M8 6 7 3.500M12 6l1-2.500"/></symbol>
+<symbol id="chat" viewBox="0 0 20 20"><path d="M3 5.500A2 2 0 0 1 5 3.500h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="code" viewBox="0 0 20 20"><path d="m7 6-4 4 4 4M13 6l4 4-4 4"/></symbol>
+<symbol id="share" viewBox="0 0 20 20"><path d="M10 12V3M6.500 6 10 3l3.500 3M4 11v5.500h12V11"/></symbol>
+<symbol id="power" viewBox="0 0 20 20"><path d="M10 3v6M6 5.500a6 6 0 1 0 8 0"/></symbol>
+<symbol id="restart" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-2-4.500M14.500 2.500v3.500H11"/></symbol>
+</defs></svg>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ic=n=>`<svg class="i"><use href="#${n}"/></svg>`,esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';');
+const lerp=(a,b,t)=>a+(b-a)*t,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* Springs: every moving thing keeps its own speed, so it can be redirected at any moment */
+const live=new Set();let last=0,raf=0;
+function frame(t){const dt=Math.min(.034,(t-last)/1000||.016);last=t;
+  for(const s of live){for(let i=0;i<4;i++){const h=dt/4;s.v+=(-s.k*(s.x-s.to)-s.c*s.v)*h;s.x+=s.v*h}
+    if(Math.abs(s.v)<s.eps*8&&Math.abs(s.x-s.to)<s.eps){s.x=s.to;s.v=0;live.delete(s);s.fn(s.x,s);s.done&&s.done(s)}else s.fn(s.x,s)}
+  raf=live.size?requestAnimationFrame(frame):0}
+class Spring{constructor(x,fn,k=320,c=26,eps=.01){Object.assign(this,{x,to:x,v:0,fn,k,c,eps})}
+  set(to,v){this.to=to;if(v!=null)this.v=v;if(calm){this.x=to;this.v=0;this.fn(to,this);this.done&&this.done(this);return}live.add(this);if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
+  jump(x){this.x=this.to=x;this.v=0;live.delete(this);this.fn(x,this)}}
+
+/* Sample data */
+const WALLS={stars:['#7995eb','Daniel Olah','Night dunes'],mist:['#79bceb','Filip Kvasnak','Misty valley'],star:['#eb9579','Massimiliano Morosinotto','Sunset dunes'],snow:['#79a8eb','Lightscape','Northern lights'],cliffs:['#79bceb','Rafael Peier','Aurora cliffs'],lake:['#bceb79','Niklas Jonasson','Green aurora'],fuji:['#79ebe2','Clay Banks','Mount Fuji']};
+const A={Plex:'Plex',HomeAssistant:'Home Assistant',Immich:'Immich',Nextcloud:'Nextcloud',Jellyfin:'Jellyfin',Vaultwarden:'Vaultwarden',Syncthing:'Syncthing',Grafana:'Grafana',qBittorrent:'qBittorrent',Pihole:'Pi-hole',UptimeKuma:'Uptime Kuma',NginxProxyManager:'Nginx Proxy',Homebridge:'Homebridge',AdGuardHome:'AdGuard Home',Navidrome:'Navidrome',Frigate:'Frigate',Tailscale:'Tailscale',StableDiffusionWebUI:'Stable Diffusion'};
+const PC_ONLY=['StableDiffusionWebUI'];
+const DEV=[
+ {name:'Home NAS',hw:'Intel N100, 4 cores',arch:'amd64',addr:'192.168.1.180',up:'41 days',ram:16,disk:[2.1,4],wall:'stars',cpu:14,mem:49,net:14,temp:41,apps:['Plex','HomeAssistant','Immich','Nextcloud','Jellyfin','Vaultwarden','Syncthing','Grafana','qBittorrent'],off:['Jellyfin']},
+ {name:'Office Pi',hw:'Raspberry Pi 5, 4 cores',arch:'arm64',addr:'office-pi',up:'12 days',ram:8,disk:[.09,.25],wall:'mist',cpu:23,mem:38,net:3,temp:52,apps:['Pihole','UptimeKuma','NginxProxyManager','Homebridge','Syncthing'],off:[]}];
+const tb=n=>n>=1?n+' TB':Math.round(n*1000)+' GB';
+const wave=(m,amp,n=40)=>{let v=m;return Array.from({length:n},()=>v=cl(v+rnd(-amp,amp)+(m-v)*.25,m*.35,m*2.2))};
+DEV.forEach(d=>d.hist=wave(d.net,d.net*.35,26));
+let cur=0;
+
+/* Build a home page per device */
+const appHTML=(d,k)=>`<button class="app ${d.off.includes(k)?'off':''}" data-app="${k}"><span class="pic"><img src="icons/${k}.png" alt=""><svg class="ring" viewBox="0 0 76 76"><circle cx="38" cy="38" r="18" pathLength="100" stroke-dasharray="0 100"/></svg></span><span class="nm">${A[k]}</span></button>`;
+function build(d,i){
+  const w=document.createElement('div');w.className='wall';w.style.backgroundImage=`url(walls/${d.wall}.jpg)`;w.innerHTML='<div class="shade"></div>';$('#walls').append(w);d.wallEl=w;
+  const p=document.createElement('section');p.className='page';p.setAttribute('aria-label',d.name);d.el=p;
+  p.innerHTML=`<div class="inner"><div class="clock"><button class="t" title="Switch 12/24 hour"></button><div class="d"></div></div>
+  <label class="search glass">${ic('search')}<input placeholder="Search..." aria-label="Search the web"></label>
+  <div class="widgets">
+   <div class="widget glass mv"><div class="wh"><h2>System Status</h2><button class="ib" data-open="device" aria-label="See history and containers">${ic('right')}</button></div><div class="gauges"><div><b class="num cpu"></b><span class="small">CPU ${d.temp}°C</span><div class="bar"><i class="cpub"></i></div></div><div><b class="num ram"></b><span class="small">RAM ${d.ram} GB</span><div class="bar"><i class="ramb"></i></div></div></div></div>
+   <div class="widget glass mv"><div class="wh"><h2>Storage</h2><button class="ib" data-open="storage" aria-label="Storage settings">${ic('gear')}</button></div><div class="disk"><img src="icons/storage.svg" alt=""><div><span style="color:var(--ok)">Healthy</span><div class="small">Used: ${tb(d.disk[0])}<br>Total: ${tb(d.disk[1])}</div></div></div><div class="bar"><i style="transform:scaleX(${d.disk[0]/d.disk[1]})"></i></div></div>
+   <div class="widget glass mv"><div class="wh"><h2>Network Status</h2><span class="small">eth0</span></div><svg class="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><g><path class="f"/><path class="l"/></g></svg><div class="rates small num"><span class="upr"></span><span class="dnr"></span></div></div>
+   <div class="widget glass mv rec"><img src="icons/sync.svg" alt=""><h3>Sync your data</h3><p class="small">Use Syncthing to sync your files between multiple devices.</p><button class="pill">Open</button></div>
+  </div>
+  <section><div class="apphead"><h1>Apps</h1><div style="display:flex"><button class="ib" data-menu="widgets" aria-label="Widgets Settings">${ic('sliders')}</button><button class="ib" data-menu="add" aria-label="Add an app">${ic('plus')}</button></div></div><div class="apps">${d.apps.map(k=>appHTML(d,k)).join('')||`<p class="empty">No apps on ${esc(d.name)} yet. Open the App Store to install one.</p>`}</div></section>
+  <div class="foot"><span>CasaOS. Made with ❤️ by IceWhale and YOU!</span><div>${[['bug','Submit a feedback or report an issue'],['chat','Join Discord'],['code','Visit our Github'],['share','Share CasaOS']].map(([n,t])=>`<button class="ib" title="${t}">${ic(n)}</button>`).join('')}</div></div></div>`;
+  $('#stage').append(p);$$('.app',p).forEach(rig);$$('.mv',p).forEach(rigMove);$('.apps',p).addEventListener('pointerdown',grab);
+  d.sc=new Spring(0,v=>{$('.cpu',p).textContent=Math.round(v)+'%';$('.cpub',p).style.transform=`scaleX(${cl(v/100,0,1)})`},60,15,.05);
+  d.sm=new Spring(0,v=>{$('.ram',p).textContent=Math.round(v)+'%';$('.ramb',p).style.transform=`scaleX(${cl(v/100,0,1)})`},60,15,.05);
+  const s=document.createElement('button');s.className='seg';s.innerHTML=`<i class="dot"></i>${esc(d.name)}`;s.onclick=()=>go(DEV.indexOf(d));$('#segs').append(s);d.seg=s;
+  spark(d);d.sc.set(d.cpu);d.sm.set(d.mem)}
+
+/* App icon physics */
+function rig(el){const pic=$('.pic',el);const m=el._m={r:0};const ap=()=>el.style.transform=`translate(${m.x.x}px,${m.y.x}px) rotate(${m.r}deg)`;
+  m.x=new Spring(0,(v,s)=>{m.r=el.classList.contains('drag')?cl(s.v*.006,-9,9):m.r*.85;if(!live.has(s)&&!el.classList.contains('drag'))m.r=0;ap()},380,27,.05);m.y=new Spring(0,ap,380,27,.05);
+  m.s=new Spring(1,v=>pic.style.transform=v===1?'':`scale(${v})`,520,20,.0008);
+  el.onpointerenter=e=>e.pointerType==='mouse'&&m.s.set(1.07);el.onpointerleave=()=>!el.classList.contains('drag')&&m.s.set(1);
+  el.addEventListener('pointerdown',()=>m.s.set(.88));el.addEventListener('pointerup',()=>m.s.set(1.07,5))}
+function rigMove(el){el._m={x:new Spring(0,v=>el.style.transform=v?`translateX(${v}px)`:'',210,24,.05)}}
+let drag=null,suppress=false;
+function grab(e){const el=e.target.closest('.app');if(!el||e.button)return;const g=el.parentElement,r=g.getBoundingClientRect();drag={el,g,x:e.clientX,y:e.clientY,gx:e.clientX-r.left-el.offsetLeft,gy:e.clientY-r.top-el.offsetTop,on:false}}
+addEventListener('pointermove',e=>{const d=drag;if(!d)return;if(!d.on){if(e.pointerType!=='mouse'||Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;d.on=true;d.el.classList.add('drag');d.el._m.x.k=d.el._m.y.k=900;d.el._m.x.c=d.el._m.y.c=46;d.el._m.s.set(1.16)}
+  const g=d.g.getBoundingClientRect(),px=e.clientX-g.left,py=e.clientY-g.top,all=$$('.app',d.g);
+  const over=all.find(a=>a!==d.el&&px>a.offsetLeft&&px<a.offsetLeft+a.offsetWidth&&py>a.offsetTop&&py<a.offsetTop+a.offsetHeight);
+  if(over){const was=all.map(a=>[a.offsetLeft,a.offsetTop]);all.indexOf(over)>all.indexOf(d.el)?over.after(d.el):over.before(d.el);
+    all.forEach((a,i)=>{const dx=was[i][0]-a.offsetLeft,dy=was[i][1]-a.offsetTop;if(!dx&&!dy)return;a._m.x.x+=dx;a._m.y.x+=dy;if(a!==d.el){a._m.x.set(0);a._m.y.set(0)}})}
+  d.el._m.x.set(px-d.gx-d.el.offsetLeft);d.el._m.y.set(py-d.gy-d.el.offsetTop)});
+function drop(){const d=drag;drag=null;if(!d||!d.on)return;suppress=true;setTimeout(()=>suppress=false,60);const m=d.el._m;d.el.classList.remove('drag');m.x.k=m.y.k=380;m.x.c=m.y.c=27;m.x.set(0);m.y.set(0);m.s.set(1)}
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+
+/* Switching device: pages travel together, contents trail behind by column */
+let wx=0;
+const pos=new Spring(0,v=>{const W=innerWidth;DEV.forEach((d,i)=>{const o=i-v,near=Math.abs(o)<.999;d.el.style.transform=o?`translateX(${o*(W+40)}px)`:'';d.el.style.visibility=near?'visible':'hidden';d.el.inert=i!==cur;d.wallEl.style.opacity=near?(o<=0?1:1-o):0;d.wallEl.style.transform=`translateX(${o*7}%)`})},130,21,.0004);
+const bl=new Spring(0,blob,420,30,.05),br=new Spring(0,blob,420,30,.05);
+function blob(){const b=$('#blob');b.style.transform=`translateX(${bl.x}px)`;b.style.width=Math.max(20,br.x-bl.x)+'px'}
+function aim(jump){const s=DEV[cur].seg,l=s.offsetLeft,r=l+s.offsetWidth;if(jump){bl.jump(l);br.jump(r);return}const right=l>bl.x;bl.k=right?210:460;br.k=right?460:210;bl.c=right?24:32;br.c=right?32:24;bl.set(l);br.set(r)}
+function go(i){if(i===cur||!DEV[i])return;const dir=Math.sign(i-cur);cur=i;const d=DEV[i];closeMenu();accent();aim();pos.set(i);trail(d,dir)
+  d.seg.scrollIntoView({block:'nearest',inline:'nearest'});DEV.forEach(x=>x.seg.setAttribute('aria-current',x===d))}
+function trail(d,dir){if(calm)return;const els=[...$$('.mv',d.el),...$$('.app',d.el)];els.forEach(e=>{const col=e.offsetLeft/(e.parentElement.offsetWidth||1),q=dir>0?col:1-col,s=e._m.x;const k=e.classList.contains('app')?260:210;s.k=k;s.c=25;s.x=dir*(50+q*230);s.v=0;s.set(0)})}
+function accent(){document.documentElement.style.setProperty('--accent',WALLS[DEV[cur].wall][0])}
+function setWall(k){const d=DEV[cur];d.wall=k;const i=document.createElement('i');i.style.backgroundImage=`url(walls/${k}.jpg)`;d.wallEl.prepend(i);setTimeout(()=>{d.wallEl.style.backgroundImage=i.style.backgroundImage;i.remove()},900);accent();$$('[data-wall]').forEach(b=>b.classList.toggle('on',b.dataset.wall===k))}
+
+/* Dock: each icon is a spring that reacts to the pointer */
+const dock=$('#dock'),dks=$$('.dk'),base=()=>innerWidth<=700?44:52;
+const dockY=new Spring(0,v=>dock.style.transform=`translate(-50%,${v}px)`,260,26,.05);dockY.jump(0);
+dks.forEach(k=>{k._z=new Spring(0,v=>{const z=base()+v;k.style.width=k.style.height=z+'px'},420,28,.03);k._y=new Spring(0,v=>k.firstElementChild.style.transform=v?`translateY(${v}px)`:'',330,15,.05);k._z.fn=(v)=>{const b=base();if(!v){k.style.width=k.style.height='';return}k.style.width=k.style.height=b+v+'px'}});
+dock.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const W=base(),gap=10,n=dks.length,total=n*W+gap*(n)+5,x0=innerWidth/2-total/2;let x=x0;dks.forEach((k,i)=>{if(i===3)x+=gap+5;const mid=x+W/2;x+=W+gap;const d=Math.min(1,Math.abs(e.clientX-mid)/150);k._z.set(30*(1+Math.cos(d*Math.PI))/2)})});
+dock.addEventListener('pointerleave',()=>dks.forEach(k=>k._z.set(0)));
+
+/* Windows: the icon itself becomes the window */
+const folder='<svg viewBox="0 0 66 52"><path d="M4 10a6 6 0 0 1 6-6h14l7 7h25a6 6 0 0 1 6 6v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" opacity=".65"/><path d="M4 20h58v22a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z"/></svg>';
+const sw=(t,on=1)=>`<label class="set">${t}<input type="checkbox" class="sw" ${on?'checked':''}></label>`,vl=(t,v,a='')=>`<div class="set">${t}<button class="val" ${a}>${v}</button></div>`;
+const WINS={
+ files:()=>['Files on '+esc(DEV[cur].name),'',`<div class="split"><div class="side"><button class="on">Root</button><button>Gallery</button><button>Downloads</button><button>FilesDrop</button><p>Location</p><button>CasaOS-HD</button></div><div class="files">${['AppData','Documents','Downloads','Gallery','Media'].map(f=>`<button>${folder}${f}</button>`).join('')}</div></div>`],
+ store:()=>['App Store','','<div class="store"></div>'],
+ settings:()=>['Settings for '+esc(DEV[cur].name),'s',sw('Show Search Bar')+vl('Search Engine','DuckDuckGo')+vl('Language','English')+vl('WebUI Port','80')+vl('Wallpaper','Change','data-open="wall"')+sw('Show other Docker container app(s)')+sw('Show news feed from CasaOS Blog',0)+sw('Show Recommended Apps')+sw('Automount USB Drive',0)+vl('Update','Up to date')+'<div class="two"><button>Restart</button><button class="badt">Shutdown</button></div>'],
+ account:()=>['Account','s',vl('Name','Change name')+vl('Password','Change password')+vl('Avatar','Change avatar')+'<div class="two" style="grid-template-columns:1fr"><button class="badt">Logout</button></div>'],
+ terminal:()=>['Terminal & Logs on '+esc(DEV[cur].name),'',`<div class="term">${esc(DEV[cur].name.toLowerCase().replace(/ /g,'-'))} login: _</div>`],
+ storage:()=>['Storage on '+esc(DEV[cur].name),'s',`<div class="disk"><img src="icons/storage.svg" alt=""><div style="flex:1">CasaOS-HD<div class="small">${tb(DEV[cur].disk[0])} of ${tb(DEV[cur].disk[1])} used</div><div class="bar"><i style="transform:scaleX(${DEV[cur].disk[0]/DEV[cur].disk[1]})"></i></div></div></div>`],
+ wall:()=>['Wallpaper for '+esc(DEV[cur].name),'s',`<div class="thumbs">${Object.entries(WALLS).map(([k,[,who,n]])=>`<button data-wall="${k}" class="${DEV[cur].wall===k?'on':''}"><i style="background-image:url(walls/${k}.jpg)"></i>${n}<br>Photo by ${who} on Unsplash</button>`).join('')}</div>`],
+ add:()=>['Add device','s',`<p class="small" style="margin-bottom:16px">On the other machine, open Settings and choose Pair with another HomeOS. Type the code it shows here.</p><form id="addf"><label class="field">Name<input name="n" required maxlength="24" placeholder="Garage Pi" autocomplete="off"></label><label class="field">Address<input name="a" placeholder="192.168.1.40 or a Tailscale name" autocomplete="off"></label><label class="field">Pairing code<input name="c" placeholder="6 digits" inputmode="numeric" autocomplete="off"></label><button class="pill" style="width:100%;text-align:center;padding:12px">Add device</button></form>`],
+ devices:()=>['Devices','','<div class="pane" id="pA"></div><div class="pane" id="pB"></div>',1],
+ device:()=>['Devices','','<div class="pane" id="pA"></div><div class="pane" id="pB"></div>',1]};
+const veil=$('#veil'),dim=$('#dim'),ghost=$('#ghost');let W=null;
+const wp=new Spring(0,p=>{if(!W)return;const{w,F,O,src}=W,q=Math.max(0,p);
+  $('#stage').style.transform=$('#walls').style.transform='';$('#stage').style.transform=`scale(${1-.07*q})`;$('#walls').style.transform=`scale(${1+.05*q})`;dim.style.opacity=cl(q,0,1);
+  const cw=lerp(O.width,F.width,q),ch=lerp(O.height,F.height,q),cx=lerp(O.left+O.width/2,F.left+F.width/2,q),cy=lerp(O.top+O.height/2,F.top+F.height/2,q),s=Math.max(cw/F.width,ch/F.height),r=lerp(W.r,26,cl(q,0,1));
+  w.style.transform=`translate(${cx-F.left-F.width/2}px,${cy-F.top-F.height/2}px) scale(${s})`;
+  w.style.clipPath=`inset(${Math.max(0,(F.height-ch/s)/2)}px ${Math.max(0,(F.width-cw/s)/2)}px round ${r/s}px)`;w.style.opacity=cl(q*6,0,1);
+  const gs=Math.min(cw,ch);ghost.style.cssText=`display:block;width:${gs}px;height:${gs}px;border-radius:${r}px;transform:translate(${cx-gs/2}px,${cy-gs/2}px);opacity:${cl(1-q*3.2,0,1)}`},190,24,.0006);
+wp.done=s=>{if(!W)return;if(s.to===1){W.w.style.transform=W.w.style.clipPath='';ghost.style.display='none'}else{const src=W.src;W.hide&&(W.hide.style.visibility='');W=null;veil.classList.remove('on');veil.innerHTML='';ghost.style.display='none';$('#stage').style.transform=$('#walls').style.transform='';dim.style.opacity=0;if(src&&src.classList.contains('dk'))src._y.set(0,-190);src&&src.isConnected&&src.focus({preventScroll:true})}};
+function openWin(k,src){closeMenu();if(W&&W.hide)W.hide.style.visibility='';const def=WINS[k]();
+  const pic=src&&(src.classList.contains('dk')?src.firstElementChild:src);let O=pic&&pic.offsetWidth?pic.getBoundingClientRect():{left:innerWidth/2-60,top:innerHeight/2-40,width:120,height:80};
+  if(W&&!(src&&src.classList.contains('dk')))O=W.O;
+  veil.innerHTML=`<div class="win ${def[1]}" role="dialog" aria-modal="true" aria-label="${def[0]}"><header><button class="ib" id="bk" style="display:none" aria-label="All devices">${ic('back')}</button><span>${def[0]}</span><button class="ib" id="cw" aria-label="Close">${ic('x')}</button></header>${def[3]?`<div class="panes">${def[2]}</div>`:`<div class="body">${def[2]}</div>`}</div>`;
+  veil.classList.add('on');const w=$('.win');if(k==='store')store();if(k==='devices'||k==='device')devices(k==='device'?cur:-1);
+  const isDk=src&&src.classList.contains('dk'),again=!!W;W={w,O,F:w.getBoundingClientRect(),src,r:Math.min(O.width,O.height)*.25,hide:isDk?pic:null};
+  ghost.innerHTML=isDk?pic.innerHTML:'';ghost.style.background=isDk&&!$('img',pic)?getComputedStyle(pic).backgroundImage:'';if(isDk&&!calm)pic.style.visibility='hidden';
+  dks.forEach(d=>d._z.set(0));dockY.set(130);if(again)wp.fn(wp.x);else wp.jump(0);wp.k=190;wp.c=24;wp.set(1);$('#cw').focus({preventScroll:true})}
+function closeWin(v){if(!W)return;closeMenu();wp.k=240;wp.c=29;dockY.set(0);wp.set(0)}
+veil.addEventListener('click',e=>{if(e.target===veil||e.target.closest('#cw'))closeWin()});
+veil.addEventListener('submit',e=>{e.preventDefault();const n=$('[name=n]').value.trim();if(!n)return;const d={name:n,hw:'Raspberry Pi 4, 4 cores',arch:'arm64',addr:$('[name=a]').value||'192.168.1.40',up:'2 hours',ram:4,disk:[.02,.12],wall:['star','cliffs','fuji','lake'][DEV.length%4],cpu:9,mem:22,net:1,temp:46,apps:[],off:[]};d.hist=wave(1,.4,26);DEV.push(d);build(d,DEV.length-1);tick();pos.fn(pos.x);closeWin();setTimeout(()=>go(DEV.length-1),260);toast(esc(n)+' added')});
+
+/* App Store: one install, any devices */
+const fits=(d,k)=>!(PC_ONLY.includes(k)&&d.arch!=='amd64');
+function store(){const s=$('.store');if(!s)return;s.innerHTML=Object.entries(A).map(([k,n])=>{const on=DEV.filter(d=>d.apps.includes(k));const all=DEV.every(d=>d.apps.includes(k)||!fits(d,k));return`<div><img src="icons/${k}.png" alt=""><div class="tx">${n}<div class="small">${on.length?'On '+on.map(d=>esc(d.name)).join(', '):PC_ONLY.includes(k)?'PC only':'Not installed'}</div></div><button class="pill q" ${all?'disabled':''} data-inst="${k}">${all?'Installed':'Install'}</button></div>`}).join('')}
+function install(k,i){const d=DEV[i];d.apps.push(k);const g=$('.apps',d.el);$('.empty',g)?.remove();g.insertAdjacentHTML('beforeend',appHTML(d,k));const el=g.lastElementChild;rig(el);el.classList.add('busy');el._m.s.x=.2;el._m.s.set(1);
+  const c=$('circle',el),pr=new Spring(0,v=>c.setAttribute('stroke-dasharray',cl(v,0,100)+' 100'),14,9,.2);let p=0;const t=setInterval(()=>{p+=rnd(9,22);pr.set(Math.min(p,100));if(p>=100){clearInterval(t);setTimeout(()=>{el.classList.remove('busy');el._m.s.set(1,9);toast(`${A[k]} is ready on ${esc(d.name)}`)},500)}},420)}
+
+/* Devices: overview, then one device */
+const meter=v=>`<div class="mini num"><div class="bar"><i style="transform:scaleX(${v/100});${v>80?'background:var(--warn)':''}"></i></div><span>${Math.round(v)}%</span></div>`;
+const usage=new Map();function use(d,k){const id=d.name+k;if(!usage.has(id))usage.set(id,[rnd(.1,6),rnd(40,900),rnd(0,40)]);return usage.get(id)}
+const pane=new Spring(0,v=>{const a=$('#pA'),b=$('#pB');if(!a)return;a.style.transform=`translateX(${-v*30}%)`;a.style.opacity=1-v;b.style.transform=`translateX(${(1-v)*100}%)`;a.style.visibility=v>.99?'hidden':'';b.style.visibility=v<.01?'hidden':''},240,27,.0008);
+let di=0,range='1 hour';
+function devices(i){$('#pA').innerHTML=`<div class="tbl"><div class="row h dv"><span>Device</span><span>CPU</span><span>Memory</span><span>Disk</span><span>Network</span><span>Temp</span><span></span></div>${DEV.map((d,n)=>`<div style="position:relative"><button class="row dv" data-dev="${n}"><span class="nmx"><i class="dot"></i><span>${esc(d.name)}<br><span class="small">Online, ${d.up}</span></span></span>${meter(d.cpu)}${meter(d.mem)}${meter(d.disk[0]/d.disk[1]*100)}<span class="num">${d.net.toFixed(1)} MB/s</span><span class="num">${d.temp}°C</span><span></span></button><button class="ib" data-menu="alerts" data-n="${n}" aria-label="Alerts for ${esc(d.name)}" style="position:absolute;right:14px;top:50%;margin-top:-16px">${ic('bell')}</button></div>`).join('')}</div><button class="pill q" data-open="add" style="margin-top:16px">Add device</button>`;
+  if(i>=0){detail(i);pane.jump(1)}else{pane.jump(0);$('#pB').innerHTML=''}bkShow(i>=0)}
+function bkShow(on){$('#bk').style.display=on?'':'none';$('.win header span').innerHTML=on?esc(DEV[di].name):'Devices'}
+function chart(t,vals,u,max){const n=vals.length,X=i=>i/(n-1)*100,Y=v=>100-v/max*96;let p=`M0 ${Y(vals[0])}`;for(let i=1;i<n;i++){const m=(X(i-1)+X(i))/2;p+=`C${m} ${Y(vals[i-1])} ${m} ${Y(vals[i])} ${X(i)} ${Y(vals[i])}`}
+  return`<div class="chart" data-v="${vals.map(v=>v.toFixed(1)).join()}" data-u="${u}" data-max="${max}"><h3>${t}<b class="num">${vals[n-1].toFixed(u===' MB/s'?1:0)}${u}</b></h3><div class="plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${t}, now ${vals[n-1].toFixed(1)}${u}"><path class="g" d="M0 4H100M0 52H100M0 100H100"/><path class="f" d="${p}L100 100L0 100Z"/><path class="l" d="${p}"/></svg><i class="x"></i><span class="tip num"></span></div><div class="ax"><span>${range} ago</span><span>Top line ${max}${u}</span><span>Now</span></div></div>`}
+function detail(i){di=i;const d=DEV[i],mx=(a,s)=>Math.ceil(Math.max(...a)*1.15/s)*s,c=wave(d.cpu,d.cpu*.3),m=wave(d.mem,1.6),n=wave(d.net,d.net*.4),t=wave(d.temp,1.4);
+  $('#pB').innerHTML=`<div class="facts small"><span style="color:#fff"><i class="dot" style="display:inline-block;margin-right:8px"></i>Online</span><span>${esc(d.addr)}</span><span>${d.hw}</span><span>${d.ram} GB RAM</span><span>Up ${d.up}</span></div>
+  <div class="sech"><h2 style="font-size:17px">History</h2><div class="range">${['1 hour','12 hours','24 hours','1 week','30 days'].map(r=>`<button data-range="${r}" class="${r===range?'on':''}">${r}</button>`).join('')}</div></div>
+  <div class="charts">${chart('CPU',c,'%',mx(c,10))+chart('Memory',m,'%',100)+chart('Network',n,' MB/s',mx(n,5))+chart('Temperature',t,'°C',mx(t,20))}</div>
+  <div class="sech"><h2 style="font-size:17px">Docker containers</h2><input placeholder="Filter" aria-label="Filter containers" id="cf"></div>
+  <div class="tbl"><div class="row h ct"><span>Name</span><span>Status</span><span>CPU</span><span>Memory</span><span>Network</span><span></span></div>${d.apps.map(k=>{const u=use(d,k),off=d.off.includes(k);return`<div class="row c ct" data-c="${A[k].toLowerCase()}"><span class="nmx"><img src="icons/${k}.png" alt="">${A[k]}</span><span class="nmx" style="gap:8px"><i class="dot" style="${off?'background:rgba(255,255,255,.35)':''}"></i>${off?'Stopped':'Running'}</span><span class="num">${off?'0':u[0].toFixed(1)}%</span><span class="num">${off?0:Math.round(u[1])} MB</span><span class="num">${off?0:Math.round(u[2])} KB/s</span><button class="ib" data-menu="cont" data-k="${k}" aria-label="Actions for ${A[k]}">${ic('more')}</button></div>`}).join('')||`<p class="empty">No containers on ${esc(d.name)} yet.</p>`}</div>`}
+veil.addEventListener('pointermove',e=>{const p=e.target.closest('.plot');$$('.plot').forEach(q=>q!==p&&(q.children[1].style.display=q.children[2].style.display='none'));if(!p)return;const c=p.parentElement,v=c.dataset.v.split(','),r=p.getBoundingClientRect(),i=cl(Math.round((e.clientX-r.left)/r.width*(v.length-1)),0,v.length-1),x=i/(v.length-1)*r.width;p.children[1].style.cssText=`display:block;left:${x}px`;p.children[2].style.cssText=`display:block;left:${cl(x,34,r.width-34)}px`;p.children[2].textContent=v[i]+c.dataset.u});
+veil.addEventListener('input',e=>{if(e.target.id==='cf')$$('[data-c]').forEach(r=>r.style.display=r.dataset.c.includes(e.target.value.toLowerCase())?'':'none')});
+
+/* Menus */
+let menu=null;function closeMenu(){if(!menu)return;const m=menu;menu=null;m._s.fn=v=>{m.style.transform=`scale(${v})`;m.style.opacity=cl((v-.7)/.3,0,1)};m._s.done=()=>m.remove();m._s.k=700;m._s.c=52;m._s.set(.7);m.style.pointerEvents='none'}
+function openMenu(html,x,y){closeMenu();const m=menu=document.createElement('div');m.className='menu';m.innerHTML=html;document.body.append(m);const w=m.offsetWidth,h=m.offsetHeight,l=cl(x,8,innerWidth-w-8),t=y+h>innerHeight-8?Math.max(8,y-h):y;m.style.left=l+'px';m.style.top=t+'px';m.style.transformOrigin=`${x-l}px ${y-t}px`;
+  m._s=new Spring(.5,v=>{m.style.transform=`scale(${v})`;m.style.opacity=cl((v-.5)*3,0,1)},480,30,.001);m._s.fn(.5);m._s.set(1)}
+const hid=new Set(),MENUS={add:()=>'<button>Custom Install APP</button><button>Add external link/APP</button>',widgets:()=>['System Status','Storage','Network Status'].map(n=>`<label>${n}<input type="checkbox" class="sw" data-tog="${n}" ${hid.has(n)?'':'checked'}></label>`).join(''),
+ alerts:b=>`<p>Tell me when ${esc(DEV[b.dataset.n].name)}</p>`+[['goes offline',1],['uses over 80% CPU',0],['uses over 80% memory',1],['fills over 80% of its disk',1],['gets hotter than 70°C',1]].map(([t,o])=>`<label>${t}<input type="checkbox" class="sw" ${o?'checked':''}></label>`).join(''),
+ cont:b=>{const off=DEV[di].off.includes(b.dataset.k);return`<button data-act="${b.dataset.k}">${off?'Start':'Stop'}</button><button>Restart</button><button>View logs</button><button>Open terminal</button>`}};
+const instMenu=k=>`<p>Install ${A[k]} on</p>`+DEV.map((d,i)=>{const has=d.apps.includes(k),ok=fits(d,k);return`<label>${ok?esc(d.name):`<span>${esc(d.name)}<br><span class="small">Not compatible with ${d.arch} devices</span></span>`}<input type="checkbox" class="sw" value="${i}" ${has||!ok?'disabled':''} ${ok&&(has||i===cur||DEV.length===2)?'checked':''}></label>`}).join('')+`<button class="pill" data-goinst="${k}">Install</button>`;
+addEventListener('change',e=>{const n=e.target.dataset.tog;if(!n)return;e.target.checked?hid.delete(n):hid.add(n);$$('.widget').forEach(w=>{const h=$('h2',w);if(h)w.style.display=hid.has(h.textContent)?'none':''})});
+addEventListener('contextmenu',e=>{if(e.target.closest('#veil,.menu,#sw,#dock'))return;e.preventDefault();const a=e.target.closest('.app');openMenu(a?`<button>Open</button><button>Tips</button><button>Setting</button><button>Check then update</button><button>Export as Compose</button><button class="badt">Uninstall</button><hr><div class="rowx"><button aria-label="Restart">${ic('restart')}</button><button aria-label="Start or stop">${ic('power')}</button></div>`:'<button data-open="wall">Change wallpaper</button>',e.clientX,e.clientY)});
+addEventListener('keydown',e=>{if(e.key==='Escape')menu?closeMenu():closeWin();if(!W&&!e.target.matches('input')){if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)}});
+const near=(b,f)=>{const r=b.getBoundingClientRect();return openMenu(f,r.right-200,r.bottom+6)};
+addEventListener('click',e=>{if(suppress)return;const t=s=>e.target.closest(s);let b;
+  if(b=t('[data-goinst]')){const is=$$('input:checked:not(:disabled)',menu).map(x=>+x.value);if(!is.length)return;is.forEach(i=>install(b.dataset.goinst,i));toast(`Installing ${A[b.dataset.goinst]} on ${is.map(i=>esc(DEV[i].name)).join(' and ')}`);closeMenu();return store()}
+  if(b=t('[data-act]')){const d=DEV[di],k=b.dataset.act,o=d.off.includes(k);o?d.off.splice(d.off.indexOf(k),1):d.off.push(k);$(`[data-app=${k}]`,d.el).classList.toggle('off',!o);closeMenu();const y=$('#pB').scrollTop;detail(di);$('#pB').scrollTop=y;return}
+  if(b=t('[data-inst]'))return near(b,instMenu(b.dataset.inst));
+  if(b=t('[data-menu]'))return near(b,MENUS[b.dataset.menu](b));
+  if(b=t('[data-wall]'))return setWall(b.dataset.wall);
+  if(b=t('[data-open]'))return openWin(b.dataset.open,b);
+  if(b=t('[data-dev]')){detail(+b.dataset.dev);bkShow(true);return pane.set(1)}
+  if(t('#bk')){bkShow(false);return pane.set(0)}
+  if(b=t('[data-range]')){range=b.dataset.range;const y=$('#pB').scrollTop;detail(di);$('#pB').scrollTop=y;return}
+  if(menu&&(!menu.contains(e.target)||t('.menu>button,.rowx button')))closeMenu()});
+let tt;const ts=new Spring(0,v=>{$('#toast').style.opacity=cl(v,0,1);$('#toast').style.transform=`translateY(${(1-v)*30}px) scale(${.9+.1*v})`},380,24,.002);
+function toast(m){$('#toast').innerHTML=m;ts.set(1);clearTimeout(tt);tt=setTimeout(()=>ts.set(0),2600)}
+
+/* Clock and live numbers */
+let h12=false;function tick(){const n=new Date();$$('.clock .t').forEach(t=>t.textContent=n.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:h12}).replace(/ ?[ap]m/i,''));$$('.clock .d').forEach(t=>t.textContent=n.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}
+addEventListener('click',e=>{if(e.target.closest('.clock .t')){h12=!h12;tick()}});
+function spark(d){const h=d.hist,n=h.length-1,mx=d.net*2.3,s=100/(n-1),y=v=>38-v/mx*34;let p=`M0 ${y(h[0])}`;for(let i=1;i<=n;i++){const x=i*s,m=x-s/2;p+=`C${m} ${y(h[i-1])} ${m} ${y(h[i])} ${x} ${y(h[i])}`}
+  $('.spark .l',d.el).setAttribute('d',p);$('.spark .f',d.el).setAttribute('d',p+`L${n*s} 40L0 40Z`);if(!calm)$('.spark g',d.el).animate([{transform:'translateX(0)'},{transform:`translateX(${-s}px)`}],{duration:2000,fill:'forwards'});
+  $('.dnr',d.el).textContent='Down '+h[n].toFixed(1)+' MB/s';$('.upr',d.el).textContent='Up '+(h[n]/5).toFixed(1)+' MB/s'}
+setInterval(()=>DEV.forEach((d,i)=>{d.hist.push(cl(d.hist.at(-1)+rnd(-d.net*.5,d.net*.5)+(d.net-d.hist.at(-1))*.3,d.net*.2,d.net*2));d.hist.shift();if(i!==cur||document.hidden)return;spark(d);d.sc.set(cl(d.cpu+rnd(-8,10),2,99));d.sm.set(d.mem+rnd(-1.5,1.5))}),2000);
+
+DEV.forEach(build);tick();setInterval(tick,5000);accent();pos.fn(0);aim(true);document.fonts.ready.then(()=>aim(true));addEventListener('resize',()=>{pos.fn(pos.x);aim(true)});
+/* Arrival: icons spring up from the middle outwards, once */
+if(!calm){$$('.app',DEV[0].el).forEach(e=>{const c=Math.abs(e.offsetLeft/e.parentElement.offsetWidth-.44);e._m.s.jump(.4);e._m.y.jump(50);e.style.opacity=0;setTimeout(()=>{e.style.opacity='';e._m.s.set(1);e._m.y.set(0)},120+c*420)});dockY.jump(130);setTimeout(()=>dockY.set(0),250)}
+</script>
+</body>
+</html>
