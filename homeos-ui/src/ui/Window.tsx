@@ -10,8 +10,8 @@ const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(h
 /** Lets what is inside a window close it. */
 export const CloseWindow = createContext<() => void>(() => {})
 
-/** A window that grows out of whatever opened it, and can be sent back at any moment. */
-export function Window({ title, origin, wide, tall, mayClose, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; tall?: boolean; mayClose?: () => boolean; onClosed: () => void; children: ReactNode }) {
+/** A window that grows out of whatever opened it, and can be sent back at any moment. A `steady` one ignores clicks beside it. */
+export function Window({ title, origin, wide, tall, steady, mayClose, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; tall?: boolean; steady?: boolean; mayClose?: () => boolean; onClosed: () => void; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null), dim = useRef<HTMLDivElement>(null)
   const spring = useRef<Spring>(null), closed = useRef(onClosed)
   closed.current = onClosed
@@ -70,7 +70,7 @@ export function Window({ title, origin, wide, tall, mayClose, onClosed, children
   }, [])
 
   return (
-    <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close() }}>
+    <div className="veil" onMouseDown={(e) => { if (e.target === e.currentTarget && steady) e.preventDefault() /* keep the focus where it was */ }} onPointerDown={(e) => { if (e.target === e.currentTarget && !steady) close() }}>
       <div ref={dim} className="dim" />
       <div ref={frame} className={tall ? 'window tall' : wide ? 'window wide' : 'window'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header><h2>{title}</h2><button className="round" aria-label={t('Close')} onClick={close}><Icon name="close" /></button></header>

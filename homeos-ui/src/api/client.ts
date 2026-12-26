@@ -55,7 +55,7 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
     throw failure(response, body)
   }
 
-  async function send(method: string, url: string, data?: unknown, headers: Record<string, string> = {}): Promise<any> {
+  async function send(method: string, url: string, data?: unknown, headers: Record<string, string> = {}, take = read): Promise<any> {
     const attempt = (token: string | null) => {
       const all = new Headers(headers)
       if (token) all.set('Authorization', token)
@@ -73,7 +73,7 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
       }
       response = await attempt(accessToken())
     }
-    const body = await read(response)
+    const body = await (response.ok ? take : read)(response)
     // Some CasaOS services report a failed change inside a successful answer.
     const refused = method !== 'GET' && typeof body?.success === 'number' && body.success !== 200
     if (!response.ok || refused) throw failure(response, body)
@@ -82,6 +82,8 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
 
   return {
     get: (url: string, headers?: Record<string, string>) => send('GET', url, undefined, headers),
+    /** A file. CasaOS fails on some of these when the request has no content type. */
+    file: (url: string): Promise<Blob> => send('GET', url, undefined, { 'Content-Type': 'application/json' }, (r) => r.blob()),
     post: (url: string, data?: unknown, headers?: Record<string, string>) => send('POST', url, data, headers),
     put: (url: string, data?: unknown, headers?: Record<string, string>) => send('PUT', url, data, headers),
     patch: (url: string, data?: unknown) => send('PATCH', url, data),

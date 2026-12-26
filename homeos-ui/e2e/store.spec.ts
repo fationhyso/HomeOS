@@ -109,7 +109,7 @@ test('when the store does not answer, it can be tried again', async ({ page }) =
 
 test('parts that still open the original interface say so', async ({ page }) => {
   await signIn(page)
-  for (const name of ['Files', 'Terminal and Logs']) await expect(page.getByRole('button', { name, exact: true })).toHaveAccessibleDescription('Opens in CasaOS')
+  await expect(page.getByRole('button', { name: 'Files', exact: true })).toHaveAccessibleDescription('Opens in CasaOS')
 })
 
 test('@phone the store fits a phone', async ({ page }) => {

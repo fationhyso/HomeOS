@@ -7,6 +7,8 @@ import { AppSettings } from '../settings/AppSettings'
 import { fromEngine } from '../settings/compose'
 import { Tips } from '../settings/Tips'
 import { Store } from '../store/Store'
+import { Console } from '../terminal/Console'
+import { saveFile } from '../ui/save'
 import { toast } from '../ui/toast'
 import { Window } from '../ui/Window'
 import { AppGrid } from './AppGrid'
@@ -22,7 +24,7 @@ import { useApps } from './useApps'
 import { loadWallpaper } from './wallpaper'
 import { Clock, NetworkWidget, StatusWidget, StorageWidget, UsagePanel, WidgetSwitches, useLive, useWidgetChoices } from './Widgets'
 
-type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'form'; yaml?: string; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
+type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'form'; yaml?: string; app?: App } | { kind: 'console'; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
 type Popup = { place: MenuPlace; label: string; items?: MenuItem[]; body?: ReactNode }
 
 const isMac = () => /Mac/.test(navigator.platform)
@@ -106,12 +108,7 @@ export function Home() {
     } catch (e) { toast((e as Error).message) }
   }
   async function exportCompose(app: App) {
-    try {
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(new Blob([await container.exportCompose(app.name)], { type: 'application/yaml' }))
-      link.download = `${app.name}.yaml`; link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-    } catch (e) { toast((e as Error).message) }
+    try { saveFile(`${app.name}.yaml`, await container.exportCompose(app.name)) } catch (e) { toast((e as Error).message) }
   }
   const rebuild = (app: App) => act(app, async () => {
     const yaml = await container.exportCompose(app.name)
@@ -129,6 +126,7 @@ export function Home() {
       v2 && { label: t('Tips'), onSelect: () => void showTips(app) },
       v2 && { label: t('Setting'), disabled: waiting, onSelect: () => void openSettings(app) },
       link && { label: t('Setting'), onSelect: () => open({ kind: 'link', app }, tileOf(app.name)) },
+      v2 && { label: t('Terminal & Logs'), onSelect: () => open({ kind: 'console', app }, tileOf(app.name)) },
       v2 && !app.uncontrolled && { label: t('Check then update'), disabled: waiting, onSelect: () => void update(app) },
       app.kind === 'v1app' && { label: t('Export as Compose'), onSelect: () => void exportCompose(app) },
       app.kind === 'v1app' && { label: t('Rebuild'), disabled: waiting, onSelect: () => void rebuild(app) },
@@ -147,7 +145,7 @@ export function Home() {
   }
 
   const shown = (name: string) => !choices.hidden.has(name)
-  const title = !panel ? '' : { store: t('App Store'), form: panel.kind === 'form' && panel.app ? panel.app.title : t('Custom Install'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
+  const title = !panel ? '' : { console: panel.kind === 'console' && panel.app ? panel.app.title : t('Terminal & Logs'), store: t('App Store'), form: panel.kind === 'form' && panel.app ? panel.app.title : t('Custom Install'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
   const legacyShown = settings.existing_apps_switch && apps.legacy.length > 0
 
   return <>
@@ -187,12 +185,13 @@ export function Home() {
       { label: t('App Store'), icon: <img src={`${import.meta.env.BASE_URL}icons/appstore.svg`} alt="" />, onOpen: (from) => open({ kind: 'store' }, from) },
       { label: t('Account'), icon: <Icon name="user" />, onOpen: (from) => open({ kind: 'account' }, from), divider: true },
       { label: t('Settings'), icon: <Icon name="gear" />, onOpen: (from) => open({ kind: 'settings' }, from) },
-      { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, note: CLASSIC, onOpen: openClassic },
+      { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, onOpen: (from) => open({ kind: 'console' }, from) },
     ]} />
-    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store'} mayClose={() => guard.current?.() ?? true} wide={panel.kind === 'form' || panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
+    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store' || panel.kind === 'console'} steady={panel.kind === 'console'} mayClose={() => guard.current?.() ?? true} wide={panel.kind === 'form' || panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
       {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
       {panel.kind === 'account' && <AccountPanel />}
       {panel.kind === 'form' && <AppSettings yaml={panel.yaml} name={panel.app?.name} guard={guard} />}
+      {panel.kind === 'console' && <Console app={panel.app} />}
       {panel.kind === 'store' && <Store notices={notices.notices} first={panel.first} onCustom={(yaml) => open({ kind: 'form', yaml }, null)} onForget={notices.dismiss} onOpen={(id) => {
         const app = apps.apps.find((a) => a.storeAppId === id || a.name === id)
         if (app) openApp(app); else toast('That app is still being added. Try again in a moment.')

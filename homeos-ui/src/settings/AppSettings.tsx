@@ -4,6 +4,7 @@ import { compose, read } from '../api/engine'
 import { language, t } from '../i18n'
 import { portsInUse } from '../store/store'
 import { Icon } from '../ui/Icon'
+import { saveFile } from '../ui/save'
 import { CloseWindow } from '../ui/Window'
 import { blankApp, followPort, iconFor, importCompose, nameNewApp, problems, readForm, toInstall, writeForm, type AppForm, type PathRow, type ServiceForm } from './compose'
 import { FolderPicker } from './FolderPicker'
@@ -11,12 +12,6 @@ import { FolderPicker } from './FolderPicker'
 const FALLBACK = `${import.meta.env.BASE_URL}icons/default.svg`
 const CAPS = 'AUDIT_CONTROL AUDIT_READ BLOCK_SUSPEND BPF CHECKPOINT_RESTORE DAC_READ_SEARCH IPC_LOCK IPC_OWNER LEASE LINUX_IMMUTABLE MAC_ADMIN MAC_OVERRIDE NET_ADMIN NET_BROADCAST PERFMON SYS_ADMIN SYS_BOOT SYS_MODULE SYS_NICE SYS_PACCT SYS_PTRACE SYS_RAWIO SYS_RESOURCE SYS_TIME SYS_TTY_CONFIG SYSLOG WAKE_ALARM'.split(' ')
 const TAKEN = 'Another app already uses this port.'
-
-export function saveFile(name: string, yaml: string) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' })); link.download = `${name.replace(/[\\/:*?"<>|]+/g, '-')}.yaml`; link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-}
 
 /** One form for a new app and for an app that is already installed (`name`). */
 export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?: string; guard: { current?: () => boolean } }) {
@@ -86,7 +81,7 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
       <div ref={body} className="form-scroll">
         <div className="form-tools">
           {installing && <button type="button" className="value" aria-expanded={importing} onClick={() => setImporting(!importing)}>{t('Import')}</button>}
-          {!installing && <button type="button" className="value" onClick={() => saveFile(form.title, result())}>Export</button>}
+          {!installing && <button type="button" className="value" onClick={() => saveFile(`${form.title}.yaml`, result())}>Export</button>}
         </div>
         {importing && <Import onUse={use} />}
         {form.services.length > 1 && <div className="chips" role="group" aria-label="Parts of this app">{form.services.map((s) => <button type="button" key={s.key} aria-pressed={s.key === service.key} onClick={() => setTab(s.key)}>{s.key}</button>)}</div>}

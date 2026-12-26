@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import socketio from 'socket.io'
+import WebSocket from 'ws'
 
 const port = Number(process.env.PORT ?? 8099)
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -36,7 +37,7 @@ function reset() {
       name: t.toLowerCase(), app_type: 'v2app', title: { en_us: t }, icon: ICON, status: t === 'Grafana' ? 'exited' : 'running',
       scheme: 'http', hostname: '', port: String(9000 + i), index: '/', image: t.toLowerCase() + ':1', store_app_id: t.toLowerCase(), is_uncontrolled: false,
     })).concat([{ name: 'oldapp', app_type: 'v1app', title: { en_us: 'Old app' }, icon: '', status: 'running', scheme: 'http', hostname: '', port: '9100', index: '/', image: 'old:1' }]),
-    usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [], installs: [], installed: [], taken: [],
+    usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [], installs: [], installed: [], taken: [], terminals: [], extraLog: '',
     sources: [{ id: 0, url: 'https://casaos.app/store/main.zip' }],
   }
 }
@@ -84,6 +85,12 @@ function route(method, path, query, body) {
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); state.deletedData = query.get('delete_config_folder'); return ok('') }
     return ok({ status: app.status, store_info: { scheme: 'http', hostname: '', port_map: app.port, index: '/', tips: { before_install: { en_us: 'Sign in as **admin**.' }, custom: '' } }, compose: { name: app.name, services: { [app.name]: { image: app.image } } } })
   }
+  const about = path.match(/^\/v2\/app_management\/compose\/([\w-]+)\/(containers|logs)$/)
+  if (about) {
+    const app = state.apps.find((a) => a.name === about[1]), up = app.status === 'running' ? 'running' : 'exited'
+    if (about[2] === 'containers') return ok({ main: app.name, containers: Object.fromEntries(['a-helper', app.name].map((n) => [n, { ID: `id-${n}`, Name: n, State: up }])) })
+    return ok(`${app.name}  | \x1b[32m${app.name} started\x1b[0m\n${app.name}  | <img src=x onerror=alert(1)>\n` + Array.from({ length: 80 }, (_, i) => `${app.name}  | line ${i}\n`).join('') + state.extraLog)
+  }
   const container = path.match(/^\/v1\/container\/([\w-]+)(\/state|\/compose|\/archive)?$/)
   if (container && container[1] !== 'usage') {
     const app = state.apps.find((a) => a.name === container[1])
@@ -124,6 +131,8 @@ function route(method, path, query, body) {
     case 'GET /v1/sys/hardware': return ok({ drive_model: 'Test board', arch: 'amd64' })
     case 'GET /v1/sys/version': return ok({ current_version: '0.4.15', need_update: Boolean(state.update), version: { change_log: '- Faster *everything*' } })
     case 'PUT /v1/sys/state/restart': case 'PUT /v1/sys/state/off': return ok('The operation will be completed shortly.')
+    case 'GET /v1/sys/logs': return ok('2026-12-26T19:40:44 CasaOS main service is listening\n')
+    case 'POST /v1/sys/ssh-login': return body.password === 'pa$s w&rd+1' ? ok(null) : [400, { success: 400, message: 'Fail', data: 'Please check if the username and port are correct, and make sure that ssh server is installed.' }]
     case 'GET /v1/gateway/port': return ok(state.port)
     case 'PUT /v1/gateway/port': return ok('')
     case 'GET /v1/usb/usb-auto-mount': return ok(state.usbAuto)
@@ -151,6 +160,7 @@ const server = createServer((req, res) => {
     if (path === '/__state') { if (req.method === 'POST') Object.assign(state, body); return send(200, state) }
     if (path === '/__emit') { io.emit(body.name, { Name: body.name, Properties: body.properties }); return send(200, {}) }
     if (path === '/__drop') { for (const s of Object.values(io.sockets.connected)) s.conn.close(); return send(200, {}) }
+    if (path === '/__cut') { for (const ws of shells.clients) ws.terminate(); return send(200, {}) }
     if (path === '/__expire') { state.token = `access-${++state.serial}`; return send(200, {}) }
 
     if (path.startsWith('/v1/') || path.startsWith('/v2/')) {
@@ -164,6 +174,8 @@ const server = createServer((req, res) => {
         ? send(200, { success: 200, data: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 } })
         : send(401, { message: 'invalid' })
       if (path === '/v1/users/avatar' && req.method === 'GET') return send(404, {})
+      // CasaOS breaks off this answer when the request has no content type.
+      if (path === '/v2/casaos/health/logs') { if (!req.headers['content-type']) return send(502, ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end('PK') }
       if (path === '/v1/users/image') return createReadStream(join(dist, 'walls/mist.jpg')).pipe(res)
       if (path !== '/v1/users/status' && (req.headers.authorization ?? url.searchParams.get('token')) !== state.token) return send(401, { message: 'unauthorized' })
       url.searchParams.accept = req.headers.accept
@@ -176,6 +188,30 @@ const server = createServer((req, res) => {
     if (!path.startsWith('/next') || (extname(path) && target.endsWith('index.html') && !path.endsWith('.html'))) return send(404, 'Not found')
     res.writeHead(200, { 'Content-Type': TYPES[extname(target)] ?? 'application/octet-stream' })
     createReadStream(target).pipe(res)
+  })
+})
+// Terminals: sizes come with the address, `exit` leaves the connection open, as in CasaOS.
+const shells = new WebSocket.Server({ noServer: true })
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url, 'http://x')
+  if (!/^\/v1\/(container\/[\w-]+\/terminal|sys\/wsssh)$/.test(url.pathname)) return
+  if (url.searchParams.get('token') !== state.token) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return }
+  shells.handleUpgrade(req, socket, head, (ws) => {
+    const it = { url: req.url, typed: '', open: true }
+    state.terminals.push(it)
+    let line = '', over = false
+    const say = (text) => ws.send(url.pathname.includes('container') ? Buffer.from(text) : text)
+    say('/ # ')
+    ws.on('close', () => { it.open = false })
+    ws.on('message', (data) => {
+      const text = String(data)
+      it.typed += text
+      if (over || text.startsWith('{')) return
+      for (const c of text) {
+        if (c === '\r') { if (line === 'exit') { over = true; say('\r\nexit\r\n'); return } say(`\r\nran: ${line}\r\n/ # `); line = '' }
+        else if (c >= ' ') { line += c; say(c) }
+      }
+    })
   })
 })
 const io = socketio(server, { path: '/v2/message_bus/socket.io/' })
