@@ -32,6 +32,14 @@ test('a taken port is marked on its row', async ({ page }) => {
   expect(await saved(page)).toBeUndefined()
 })
 
+test('moving the port an app opens on moves its web page too, unless that was set by hand', async ({ page }) => {
+  await signIn(page); await openSettings(page, 'Immich')
+  await page.getByLabel('Host port 1').fill(''); await page.getByLabel('Host port 1').pressSequentially('9500')
+  await expect(page.getByLabel('Web port')).toHaveValue('9500')
+  await page.getByLabel('Web port').fill('443'); await page.getByLabel('Host port 1').fill('9501')
+  await expect(page.getByLabel('Web port')).toHaveValue('443')
+})
+
 test('installs an app by hand, choosing a folder', async ({ page }) => {
   await signIn(page)
   await page.getByRole('button', { name: 'Add an app' }).click()

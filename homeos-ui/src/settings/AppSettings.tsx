@@ -5,7 +5,7 @@ import { language, t } from '../i18n'
 import { portsInUse } from '../store/store'
 import { Icon } from '../ui/Icon'
 import { CloseWindow } from '../ui/Window'
-import { blankApp, iconFor, importCompose, nameNewApp, problems, readForm, toInstall, writeForm, type AppForm, type PathRow, type ServiceForm } from './compose'
+import { blankApp, followPort, iconFor, importCompose, nameNewApp, problems, readForm, toInstall, writeForm, type AppForm, type PathRow, type ServiceForm } from './compose'
 import { FolderPicker } from './FolderPicker'
 
 const FALLBACK = `${import.meta.env.BASE_URL}icons/default.svg`
@@ -39,10 +39,15 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
   const set = (change: Partial<AppForm>) => { setErrors({}); setForm((f) => ({ ...f, ...change })) }
   const service = form.services.find((s) => s.key === tab) ?? form.services[0]!
   const main = service.key === form.services[0]!.key
-  const setService = (change: Partial<ServiceForm>) => { setErrors({}); setForm((f) => ({ ...f, services: f.services.map((s) => (s.key === service.key ? { ...s, ...change } : s)) })) }
+  const ownPort = useRef(false) // the web port was typed by hand
+  const setService = (change: Partial<ServiceForm>) => {
+    setErrors({})
+    setForm((f) => { const next = { ...f, services: f.services.map((s) => (s.key === service.key ? { ...s, ...change } : s)) }; return change.ports && !ownPort.current ? { ...next, port: followPort(before, next) } : next })
+  }
 
   function use(next: string) {
     const read = readForm(next, language())
+    ownPort.current = false
     setYaml(next); setForm(read); setTab(read.services[0]!.key); setImporting(false); setErrors({}); setFailure('')
   }
   function show(found: Record<string, string>) {
@@ -98,7 +103,7 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
           <fieldset><legend>Web page</legend><div className="web">
             <select aria-label="http or https" value={form.scheme} onChange={(e) => set({ scheme: e.target.value })}><option value="http">http://</option><option value="https">https://</option></select>
             <input aria-label="Web address" placeholder={location.hostname} value={form.hostname} onChange={(e) => set({ hostname: e.target.value.trim() })} />
-            <input aria-label="Web port" inputMode="numeric" list="web-ports" placeholder={t('Port')} aria-invalid={errors.port ? true : undefined} value={form.port} onChange={(e) => set({ port: e.target.value.trim() })} />
+            <input aria-label="Web port" inputMode="numeric" list="web-ports" placeholder={t('Port')} aria-invalid={errors.port ? true : undefined} value={form.port} onChange={(e) => { ownPort.current = true; set({ port: e.target.value.trim() }) }} />
             <input aria-label="Web path" placeholder="/index.html" value={form.index} onChange={(e) => set({ index: e.target.value.trim() })} />
             <datalist id="web-ports">{form.services.flatMap((s) => s.ports).filter((p) => p.host).map((p, i) => <option key={i} value={p.host.split(':').pop()} />)}</datalist></div>
             {errors.port && <p className="error" role="alert">{errors.port}</p>}</fieldset>

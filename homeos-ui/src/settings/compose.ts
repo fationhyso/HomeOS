@@ -74,6 +74,17 @@ export function readForm(yaml: string, lang: string): AppForm {
   return { name, title: isMap(title) ? appTitle(title.toJSON(), lang, name) : text(title) || name, icon: text(at(x, 'icon')), scheme: text(at(x, 'scheme')) || 'http', hostname: text(at(x, 'hostname')), port: text(at(x, 'port_map')), index: text(at(x, 'index')), services }
 }
 
+/** The app's web page is on one of its ports. When that port is moved, the page moves with it. */
+export function followPort(before: AppForm, after: AppForm) {
+  const outside = (p: PortRow) => p.host.split(':').pop() ?? ''
+  for (const s of before.services) {
+    const old = before.port && s.ports.find((p) => p.protocol === 'tcp' && outside(p) === before.port)
+    const now = old && after.services.find((x) => x.key === s.key)?.ports.find((p) => p.from === old.from)
+    if (now && inRange(outside(now))) return outside(now)
+  }
+  return after.port
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const digits = /^\d+$/
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { blankApp, fromEngine, importCompose, problems, readForm, splitImage, toInstall, writeForm, type AppForm } from '../src/settings/compose'
+import { blankApp, fromEngine, followPort, importCompose, problems, readForm, splitImage, toInstall, writeForm, type AppForm } from '../src/settings/compose'
 
 const YAML = `name: gamma
 services:
@@ -131,4 +131,17 @@ test('finds what still needs correcting', () => {
   expect(problems(form)).toMatchObject({ 'app.image': expect.any(String), title: expect.any(String) })
   form.title = 'A'; Object.assign(form.services[0]!, { image: 'nginx', ports: [{ host: '70000', container: '80', protocol: 'tcp' }], volumes: [{ host: '', container: '/x' }], containerName: '-bad' })
   expect(Object.keys(problems(form)).sort()).toEqual(['app.containerName', 'app.ports.0', 'app.volumes.0'])
+})
+
+test('the web page follows its port when that port is moved', () => {
+  const before = readForm(YAML, 'en_us'), moved = (host: string) => { const f = structuredClone(before); f.services[0]!.ports[0]!.host = host; return followPort(before, f) }
+  expect(moved('9134')).toBe('9134')
+  expect(moved('127.0.0.1:9134')).toBe('9134')
+  expect(moved('')).toBe('9133') // still being typed
+  const gone = structuredClone(before); gone.services[0]!.ports = []
+  expect(followPort(before, gone)).toBe('9133')
+  // A page on a port that is not in the list stays where it is.
+  const other = readForm(YAML.replace('port_map: "9133"', 'port_map: "443"'), 'en_us'), edited = structuredClone(other)
+  edited.services[0]!.ports[0]!.host = '9134'
+  expect(followPort(other, edited)).toBe('443')
 })

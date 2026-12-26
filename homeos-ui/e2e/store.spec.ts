@@ -28,9 +28,11 @@ test('app details show what it is, and going back keeps the place in the list', 
   await signIn(page); await openStore(page)
   const list = page.getByTestId('store-list')
   await card(page, 'Filler 30').scrollIntoViewIfNeeded()
-  const place = await list.evaluate((el) => el.scrollTop)
-  expect(place).toBeGreaterThan(50)
+  // Read at the click itself: pictures still arriving can move the list before it.
+  await list.evaluate((el) => el.addEventListener('click', () => { el.dataset.place = String(el.scrollTop) }, { capture: true, once: true }))
   await card(page, 'Filler 30').getByRole('button', { name: 'Filler 30' }).click()
+  const place = Number(await list.getAttribute('data-place'))
+  expect(place).toBeGreaterThan(50)
   const detail = page.getByRole('article', { name: 'Filler 30' })
   await expect(detail).toContainText('64 MB')
   await expect(detail.locator('strong')).toHaveText('thing')
