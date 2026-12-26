@@ -11,6 +11,14 @@ const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' }
 const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b7fd6"/><circle cx="32" cy="32" r="16" fill="#fff"/></svg>')
 
+const storeApp = (title, over = {}) => ({ title: { en_US: title }, tagline: { en_US: `About ${title}` }, description: { en_US: 'One **thing** it does.' }, icon: ICON, category: 'Media', developer: 'Someone', architectures: ['amd64', 'arm64'], screenshot_link: [ICON], thumbnail: ICON, tips: { before_install: null }, port_map: '5000', scheme: 'http', index: '/', ...over })
+const STORE = {
+  frigate: storeApp('Frigate', { tagline: { en_US: 'Camera recorder' }, category: 'AI', tips: { before_install: { en_US: 'Plug in a camera first.' } } }),
+  'pi-only': storeApp('Pi Only', { architectures: ['arm64'] }),
+  ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`filler-${i + 1}`, storeApp(`Filler ${i + 1}`)])),
+}
+const storeYaml = (id) => `name: ${id}\nservices:\n  ${id}:\n    image: ${id}:1\n    ports:\n      - target: 5000\n        published: "5000"\n        protocol: tcp\nx-casaos:\n  port_map: "5000"\n`
+
 let state
 function reset() {
   state = {
@@ -25,7 +33,8 @@ function reset() {
       name: t.toLowerCase(), app_type: 'v2app', title: { en_us: t }, icon: ICON, status: t === 'Grafana' ? 'exited' : 'running',
       scheme: 'http', hostname: '', port: String(9000 + i), index: '/', image: t.toLowerCase() + ':1', store_app_id: t.toLowerCase(), is_uncontrolled: false,
     })).concat([{ name: 'oldapp', app_type: 'v1app', title: { en_us: 'Old app' }, icon: '', status: 'running', scheme: 'http', hostname: '', port: '9100', index: '/', image: 'old:1' }]),
-    usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [],
+    usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [], installs: [], installed: [], taken: [],
+    sources: [{ id: 0, url: 'https://casaos.app/store/main.zip' }],
   }
 }
 reset()
@@ -46,6 +55,10 @@ const ok = (data) => [200, { success: 200, message: 'ok', data }]
 const stats = (total, system, usage) => ({ cpu_stats: { cpu_usage: { total_usage: total }, system_cpu_usage: system }, memory_stats: { usage, stats: { inactive_file: 1e6 } } })
 
 function route(method, path, query, body) {
+  const inStore = path.match(/^\/v2\/app_management\/apps\/([\w-]+)\/compose$/)
+  if (inStore) return query.accept === 'application/yaml' ? [200, storeYaml(inStore[1])] : ok({ compose: { services: { [inStore[1]]: { deploy: { resources: { reservations: { memory: '67108864' } } } } } } })
+  const source = path.match(/^\/v2\/app_management\/appstore\/(\d+)$/)
+  if (source) { state.sources = state.sources.filter((x) => x.id !== Number(source[1])); return ok('') }
   const custom = path.match(/^\/v1\/users\/current\/custom\/(\w+)$/)
   if (custom) {
     const key = custom[1]
@@ -70,6 +83,23 @@ function route(method, path, query, body) {
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); return ok('') }
   }
   switch (`${method} ${path}`) {
+    case 'GET /v2/app_management/apps': {
+      const some = query.get('recommend') === 'true' ? ['frigate', 'filler-2'] : query.get('author_type') === 'community' ? ['frigate'] : Object.keys(STORE)
+      return [200, { data: { list: Object.fromEntries(some.map((id) => [id, STORE[id]])), installed: state.installed } }]
+    }
+    case 'GET /v2/app_management/categories': return [200, { data: [{ id: 0, name: 'All', count: 62 }, { id: 1, name: 'AI', count: 1 }, { id: 2, name: 'Media', count: 61 }, { id: 3, name: 'Others', count: 0 }] }]
+    case 'GET /v2/app_management/appstore': return [200, { data: state.sources }]
+    case 'POST /v2/app_management/appstore': {
+      const url = query.get('url'), good = url.includes('github.com')
+      if (good) state.sources.push({ id: state.sources.length, url })
+      setTimeout(() => io.emit(good ? 'app-store:register-end' : 'app-store:register-error', { Properties: { message: 'bad archive' } }), 150)
+      return ok('')
+    }
+    case 'POST /v2/app_management/compose': {
+      const used = state.taken.filter((p) => body.includes(`published: "${p}"`))
+      if (used.length) return [400, { message: 'there are ports in use', data: { ports_in_use: { TCP: used, UDP: [] } } }]
+      state.installs.push(body); return ok('')
+    }
     case 'GET /v1/users/status': return ok({ initialized: true, key: '' })
     case 'GET /v1/users/current': return ok(state.user)
     case 'PUT /v1/users/current': Object.assign(state.user, body); return ok(state.user)
@@ -125,6 +155,7 @@ const server = createServer((req, res) => {
       if (path === '/v1/users/avatar' && req.method === 'GET') return send(404, {})
       if (path === '/v1/users/image') return createReadStream(join(dist, 'walls/mist.jpg')).pipe(res)
       if (path !== '/v1/users/status' && (req.headers.authorization ?? url.searchParams.get('token')) !== state.token) return send(401, { message: 'unauthorized' })
+      url.searchParams.accept = req.headers.accept
       return send(...route(req.method, path, url.searchParams, body))
     }
 

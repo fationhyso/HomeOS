@@ -3,6 +3,8 @@ import { compose, container, keepTrying, listen, type Power } from '../api/engin
 import { language, t, useLanguage } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Menu, placeFrom, type MenuItem, type MenuPlace } from '../ui/Menu'
+import { Rich } from '../ui/Rich'
+import { Store } from '../store/Store'
 import { toast } from '../ui/toast'
 import { Window } from '../ui/Window'
 import { AppGrid } from './AppGrid'
@@ -18,12 +20,13 @@ import { useApps } from './useApps'
 import { loadWallpaper } from './wallpaper'
 import { Clock, NetworkWidget, StatusWidget, StorageWidget, UsagePanel, WidgetSwitches, useLive, useWidgetChoices } from './Widgets'
 
-type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
+type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
 type Popup = { place: MenuPlace; label: string; items?: MenuItem[]; body?: ReactNode }
 
 const isMac = () => /Mac/.test(navigator.platform)
 /** Parts of CasaOS that HomeOS has not rebuilt yet open in the original interface. */
 const openClassic = () => window.open('/', '_blank')
+const CLASSIC = 'Opens in CasaOS'
 
 export function Home() {
   useLanguage()
@@ -114,7 +117,7 @@ export function Home() {
     const items: (MenuItem | false)[] = [
       { label: t(running ? 'Open' : 'launch-and-open'), onSelect: () => openApp(app) },
       v2 && { label: t('Tips'), onSelect: () => void showTips(app) },
-      v2 && { label: t('Setting'), onSelect: openClassic },
+      v2 && { label: t('Setting'), note: CLASSIC, onSelect: openClassic },
       link && { label: t('Setting'), onSelect: () => open({ kind: 'link', app }, tileOf(app.name)) },
       v2 && !app.uncontrolled && { label: t('Check then update'), disabled: waiting, onSelect: () => void update(app) },
       app.kind === 'v1app' && { label: t('Export as Compose'), onSelect: () => void exportCompose(app) },
@@ -134,7 +137,7 @@ export function Home() {
   }
 
   const shown = (name: string) => !choices.hidden.has(name)
-  const title = !panel ? '' : { settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
+  const title = !panel ? '' : { store: t('App Store'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
   const legacyShown = settings.existing_apps_switch && apps.legacy.length > 0
 
   return <>
@@ -152,13 +155,13 @@ export function Home() {
         <section>
           <div className="apps-head"><h1>{t('Apps')}</h1><div>
             <button className="round" aria-label={t('Widgets Settings')} onClick={(e) => setPopup({ place: placeFrom(e), label: t('Widgets Settings'), body: 'widgets' })}><Icon name="sliders" /></button>
-            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: openClassic }, { label: t('Custom Install APP'), onSelect: openClassic }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
+            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: () => open({ kind: 'store' }, from) }, { label: t('Custom Install APP'), note: CLASSIC, onSelect: openClassic }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
           {apps.failed && <p role="alert" className="notice">The app list is not answering. HomeOS keeps trying.</p>}
           {!apps.loading && !apps.apps.length && <p className="quiet">No apps yet. Open the App Store to install one.</p>}
           <AppGrid apps={apps.apps} busy={busy} label={t('Apps')} onOpen={openApp} onMenu={appMenu} onMove={apps.move} onDrop={(name) => void apps.saveOrder(name)} />
         </section>
         {legacyShown && <section><div className="apps-head"><h1>Older apps</h1></div><AppGrid apps={apps.legacy} busy={busy} label="Older apps" onOpen={openApp} onMenu={appMenu} /></section>}
-        {settings.recommend_switch && <Recommended apps={apps.apps} onSyncthing={(app) => (app ? openApp(app) : openClassic())} />}
+        {settings.recommend_switch && <Recommended apps={apps.apps} onSyncthing={(app) => (app ? openApp(app) : open({ kind: 'store', first: 'syncthing' }, null))} />}
         <footer>{settings.rss_switch && <div className="news"><News /></div>}
           <span>Built on CasaOS, made by IceWhale and its community</span>
           <nav aria-label="CasaOS community">
@@ -170,19 +173,23 @@ export function Home() {
       </main>
     </div>
     <Dock label="Dock" items={[
-      { label: t('Files'), icon: <img src={`${import.meta.env.BASE_URL}icons/files.svg`} alt="" />, onOpen: openClassic },
-      { label: t('App Store'), icon: <img src={`${import.meta.env.BASE_URL}icons/appstore.svg`} alt="" />, onOpen: openClassic },
+      { label: t('Files'), icon: <img src={`${import.meta.env.BASE_URL}icons/files.svg`} alt="" />, note: CLASSIC, onOpen: openClassic },
+      { label: t('App Store'), icon: <img src={`${import.meta.env.BASE_URL}icons/appstore.svg`} alt="" />, onOpen: (from) => open({ kind: 'store' }, from) },
       { label: t('Account'), icon: <Icon name="user" />, onOpen: (from) => open({ kind: 'account' }, from), divider: true },
       { label: t('Settings'), icon: <Icon name="gear" />, onOpen: (from) => open({ kind: 'settings' }, from) },
-      { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, onOpen: openClassic },
+      { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, note: CLASSIC, onOpen: openClassic },
     ]} />
-    {panel && <Window key={turn.current} title={title} origin={origin} wide={panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
+    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store'} wide={panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
       {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
       {panel.kind === 'account' && <AccountPanel />}
+      {panel.kind === 'store' && <Store notices={notices.notices} first={panel.first} onClassic={openClassic} onForget={notices.dismiss} onOpen={(id) => {
+        const app = apps.apps.find((a) => a.storeAppId === id || a.name === id)
+        if (app) openApp(app); else toast('That app is still being added. Try again in a moment.')
+      }} />}
       {panel.kind === 'wallpaper' && <WallpaperPanel />}
       {panel.kind === 'usage' && <UsagePanel />}
       {panel.kind === 'usb' && <UsbPanel live={live} />}
-      {panel.kind === 'tips' && <p className="tips">{panel.text}</p>}
+      {panel.kind === 'tips' && <Rich text={panel.text} />}
       {panel.kind === 'link' && <LinkForm app={panel.app} taken={apps.apps.map((a) => a.name)} onSave={async (link) => {
         const saved = { ...link, app_type: 'LinkApp', status: 'running' }, at = turn.current
         // Older links also carry `host` and `type`, which the original interface would put back over the new address.

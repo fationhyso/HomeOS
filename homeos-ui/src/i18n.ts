@@ -13,8 +13,8 @@ export const LANGUAGES = Object.keys(loaders).sort().map((code) => {
   return { code, name: name ?? code }
 })
 
-/** CasaOS's English file says "App" above the whole list. */
-const CORRECTIONS: Record<string, Words> = { en_us: { Apps: 'Apps' } }
+/** Wrong or unclear in CasaOS's English file: "App" above the whole list, "More apps" for adding a source. */
+const CORRECTIONS: Record<string, Words> = { en_us: { Apps: 'Apps', 'Add Source': 'Add source' } }
 
 let words: Words = {}, lang = 'en_us'
 const listeners = new Set<() => void>()

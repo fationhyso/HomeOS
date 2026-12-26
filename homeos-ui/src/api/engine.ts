@@ -51,7 +51,7 @@ export const compose = {
   power: (name: string, state: Power) => api.put(`${composeUrl(name)}/status`, JSON.stringify(state), JSON_TYPE),
   update: (name: string) => api.patch(composeUrl(name)),
   uninstall: (name: string, deleteData: boolean) => api.delete(`${composeUrl(name)}?delete_config_folder=${deleteData}`),
-  install: (yaml: string) => api.post('/v2/app_management/compose', yaml, { 'Content-Type': 'application/yaml' }),
+  install: (yaml: string, checkPorts = false) => api.post(`/v2/app_management/compose?dry_run=false&check_port_conflict=${checkPorts}`, yaml, { 'Content-Type': 'application/yaml' }),
 }
 export const container = {
   power: (name: string, state: Power) => api.put(`${containerUrl(name)}/state`, { state }),

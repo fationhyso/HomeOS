@@ -4,7 +4,7 @@ import { halt, send } from '../motion/driver'
 import { Spring } from '../motion/spring'
 
 export interface MenuPlace { x: number; y: number }
-export interface MenuItem { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean }
+export interface MenuItem { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; note?: string }
 
 /** Opens beside a button for clicks and keyboard, or at the pointer for a right click. */
 export function placeFrom(e: { currentTarget: Element; clientX?: number; clientY?: number; type?: string }): MenuPlace {
@@ -49,7 +49,7 @@ export function Menu({ place, items = [], children, label, onClose }: { place: M
     <div className="menu-back" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose() }} />
     <div ref={box} className="menu" role={children ? 'group' : 'menu'} aria-label={label} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       {items.map((item) => (
-        <button key={item.label} role="menuitem" disabled={item.disabled} className={item.danger ? 'danger' : ''} onClick={() => { onClose(); item.onSelect() }}>{item.label}</button>
+        <button key={item.label} role="menuitem" aria-label={item.note && item.label} aria-description={item.note} disabled={item.disabled} className={item.danger ? 'danger' : ''} onClick={() => { onClose(); item.onSelect() }}>{item.label}{item.note && <small>{item.note}</small>}</button>
       ))}
       {children}
     </div></>, document.body)

@@ -18,7 +18,9 @@ export interface App {
 type Titles = Record<string, string> | undefined | null
 
 export function appTitle(titles: Titles, lang: string, fallback: string) {
-  return titles?.custom || titles?.[lang] || titles?.en_us || titles?.en_US || fallback
+  // The store writes de_DE where the interface says de_de.
+  const find = (code: string) => { const key = Object.keys(titles ?? {}).find((k) => k.toLowerCase().replace('-', '_') === code); return key && titles![key] }
+  return titles?.custom || find(lang.toLowerCase()) || find('en_us') || fallback
 }
 
 const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '')

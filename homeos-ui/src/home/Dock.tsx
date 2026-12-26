@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { halt, send } from '../motion/driver'
 import { Spring } from '../motion/spring'
 
-export interface DockItem { label: string; icon: ReactNode; onOpen: (from: HTMLElement) => void; divider?: boolean }
+export interface DockItem { label: string; icon: ReactNode; onOpen: (from: HTMLElement) => void; divider?: boolean; note?: string }
 
 /** Icons swell as the pointer passes, each on its own spring. */
 export function Dock({ items, label }: { items: DockItem[]; label: string }) {
@@ -32,7 +32,7 @@ export function Dock({ items, label }: { items: DockItem[]; label: string }) {
       {items.map((item) => (
         <div key={item.label} className="dock-slot">
           {item.divider && <i className="divider" />}
-          <button className="dock-item" aria-label={item.label} onClick={(e) => { rest(); item.onOpen(e.currentTarget) }}><span data-origin>{item.icon}</span><em>{item.label}</em></button>
+          <button className="dock-item" aria-label={item.label} aria-description={item.note} onClick={(e) => { rest(); item.onOpen(e.currentTarget) }}><span data-origin>{item.icon}</span><em>{item.label}{item.note && <small>{item.note}</small>}</em></button>
         </div>
       ))}
     </nav>

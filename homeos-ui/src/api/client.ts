@@ -81,7 +81,7 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
   }
 
   return {
-    get: (url: string) => send('GET', url),
+    get: (url: string, headers?: Record<string, string>) => send('GET', url, undefined, headers),
     post: (url: string, data?: unknown, headers?: Record<string, string>) => send('POST', url, data, headers),
     put: (url: string, data?: unknown, headers?: Record<string, string>) => send('PUT', url, data, headers),
     patch: (url: string, data?: unknown) => send('PATCH', url, data),

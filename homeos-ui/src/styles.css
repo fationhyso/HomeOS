@@ -94,6 +94,7 @@ footer nav { display: flex } footer nav > * { width: 36px; height: 36px; display
 .veil { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px }
 .dim { position: fixed; inset: 0; background: rgba(6,6,12,.62); pointer-events: none }
 .window { width: min(480px, 100%); max-height: 100%; border-radius: 26px; background: var(--sheet); display: flex; flex-direction: column; overflow: hidden; position: relative; will-change: transform, clip-path; min-height: 0 }
+.window:focus-visible { outline: 0 }
 .window.wide { width: min(760px, 100%) }
 .window header { display: flex; align-items: center; padding: 16px 16px 10px 24px } .window header h2 { flex: 1; font-size: 20px }
 .window-body { padding: 6px 24px 24px; overflow: auto; scrollbar-width: thin }
@@ -111,7 +112,30 @@ footer nav { display: flex } footer nav > * { width: 36px; height: 36px; display
 .avatar-crop { display: block; margin: 0 auto 18px; border-radius: 50% }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px } .photos i { display: block; height: 108px; border-radius: 16px; background-size: cover; background-position: center; margin-bottom: 6px } .photos [aria-pressed=true] i { box-shadow: 0 0 0 3px var(--accent) }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 28px } .columns h3 { color: var(--ink2); font-size: 14px; margin-bottom: 8px } .usage { display: flex; align-items: center; gap: 12px; min-height: 44px } .usage img { width: 30px; height: 30px; border-radius: 8px } .usage span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .usage b { font-weight: 400; font-variant-numeric: tabular-nums }
-.tips { white-space: pre-wrap; overflow-wrap: anywhere }
+.rich { overflow-wrap: anywhere } .rich > * + * { margin-top: 10px } .rich ul { padding-left: 20px } .rich h4 { font-size: 16px; font-weight: 400 } .rich a { text-decoration: underline } .rich code { background: var(--fill); border-radius: 5px; padding: 1px 5px }
+
+.window.tall { width: min(1080px, 100%); height: min(840px, 100%) } .window.tall .window-body { flex: 1; min-height: 0; padding: 0; overflow: hidden }
+.store { position: relative; height: 100% } .store-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center }
+.store-list, .store-detail { position: absolute; inset: 0; overflow: hidden auto; padding: 4px 24px 28px; scrollbar-width: thin }
+.store-bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 } .store-bar > .value, .store-bar select { min-height: 44px; border-radius: 22px; padding: 0 18px }
+.store-search { flex: 1 1 260px; display: flex; align-items: center; gap: 12px; height: 44px; border-radius: 22px; padding: 0 18px; background: var(--fill) } .store-search:focus-within { box-shadow: inset 0 0 0 2px var(--accent) } .store-search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0 }
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -24px 16px; padding: 3px 24px; scrollbar-width: none } .chips button { flex: none; min-height: 38px; padding: 0 16px; border-radius: 19px; transition: background .2s } .chips button:hover { background: var(--fill) } .chips [aria-pressed=true] { background: #fff; color: var(--dark) }
+.store h3 { font-size: 18px } .features { display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; margin: 12px -24px 22px; padding: 4px 24px; scroll-snap-type: x proximity; scroll-padding: 24px; scrollbar-width: none }
+.feature { flex: 0 0 min(300px, 78%); min-width: 0; scroll-snap-align: start } .feature-pic { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 18px; background: var(--fill); margin-bottom: 10px; transition: transform .35s cubic-bezier(.2,1.3,.4,1) } .feature:hover .feature-pic { transform: scale(1.02) }
+.store b { display: block; font-weight: 400 } .feature small, .store-open small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.store-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 26px 28px }
+.store-app { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 116px; display: flex; flex-direction: column; justify-content: space-between }
+.store-open { display: flex; gap: 14px; align-items: flex-start; width: 100%; border-radius: 16px } .store-open span { min-width: 0 } .store-icon { width: 60px; height: 60px; border-radius: 15px; object-fit: cover; flex: none; background: var(--fill); transition: transform .35s cubic-bezier(.2,1.5,.4,1) } .store-open:hover .store-icon { transform: scale(1.06) }
+.store-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 74px; margin-top: 8px } .store-foot small { min-width: 0; overflow-wrap: anywhere } .store .pill { margin: 0; flex: none }
+.getting { position: relative; overflow: hidden; flex: none; min-width: 88px; height: 36px; border-radius: 18px; background: var(--fill); display: grid; place-items: center; font-variant-numeric: tabular-nums } .getting i { position: absolute; inset: 0; background: var(--accent); opacity: .55; transform-origin: left; transition: transform .6s } .getting span { position: relative }
+.fades { opacity: var(--in, 1); transform: translateY(calc((1 - var(--in, 1)) * 18px)) } .store-detail > .fades > * + * { margin-top: 22px }
+.store-back { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border-radius: 20px; padding: 0 16px 0 10px; opacity: var(--in, 1) }
+.store-top { display: flex; gap: 22px; align-items: center; margin: 18px 0 24px } .store-top h3 { font-size: 28px; line-height: 1.15; margin-bottom: 4px } .store-top > .fades { min-width: 0 } .store-big { width: 112px; height: 112px; flex: none; transform-origin: 0 0; position: relative; z-index: 1 } .store-big img { width: 100%; height: 100%; border-radius: 25%; object-fit: cover; display: block; background: var(--fill) }
+.store-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px } .store-do:empty { display: none }
+.shots { display: flex; gap: 14px; overflow-x: auto; margin-inline: -24px; padding: 4px 24px; scroll-snap-type: x proximity; scroll-padding: 24px; scrollbar-width: none } .shots button { flex: 0 0 min(420px, 84%); scroll-snap-align: start } .shots img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 18px; background: var(--fill) }
+.facts { display: flex; flex-wrap: wrap; gap: 14px 44px } .facts dt { font-size: 13px; color: var(--ink2) } .facts dd { margin: 0 }
+.zoom { position: fixed; inset: 0; z-index: 3; background: rgba(8,8,14,.92); display: grid; place-items: center; padding: 20px; cursor: zoom-out } .zoom img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 14px; min-height: 0 }
+.sources small { overflow-wrap: anywhere } .small { font-size: 13px; padding: 0 } .menu small { margin-top: 1px } .dock-item em small { text-align: center }
 
 .menu-back { position: fixed; inset: 0; z-index: 29 }
 .menu { position: fixed; z-index: 30; min-width: 220px; padding: 7px; border-radius: 18px; background: #26262f; box-shadow: inset 0 0 0 1px var(--line), 0 18px 50px rgba(0,0,0,.5) }
@@ -125,6 +149,7 @@ footer nav { display: flex } footer nav > * { width: 36px; height: 36px; display
   .widgets { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -18px; padding: 0 18px; scrollbar-width: none } .widget { flex: 0 0 84%; scroll-snap-align: center }
   .cards { grid-template-columns: 1fr }
   .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px } .app-pic { width: 62px; height: 62px; border-radius: 16px } .app-name { font-size: 12px } .spinner { inset: 20px }
+  .store-top { gap: 16px } .store-big { width: 84px; height: 84px } .store-top h3 { font-size: 22px } .store-apps { grid-template-columns: 1fr }
   .veil { padding: 10px } .columns { grid-template-columns: 1fr } .round { width: 44px; height: 44px }
 }
 @media (max-height: 820px) and (min-width: 701px) { .home { gap: 16px; padding-top: 16px } .clock button { font-size: 56px } .search { height: 46px } .widget { min-height: 146px; padding: 12px 18px 14px } .spark { height: 46px } }

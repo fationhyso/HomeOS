@@ -8,7 +8,7 @@ const mix = (a: number, b: number, p: number) => a + (b - a) * p
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 
 /** A window that grows out of whatever opened it, and can be sent back at any moment. */
-export function Window({ title, origin, wide, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; onClosed: () => void; children: ReactNode }) {
+export function Window({ title, origin, wide, tall, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; tall?: boolean; onClosed: () => void; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null), dim = useRef<HTMLDivElement>(null)
   const spring = useRef<Spring>(null), closed = useRef(onClosed)
   closed.current = onClosed
@@ -67,7 +67,7 @@ export function Window({ title, origin, wide, onClosed, children }: { title: str
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close() }}>
       <div ref={dim} className="dim" />
-      <div ref={frame} className={wide ? 'window wide' : 'window'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div ref={frame} className={tall ? 'window tall' : wide ? 'window wide' : 'window'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header><h2>{title}</h2><button className="round" aria-label={t('Close')} onClick={close}><Icon name="close" /></button></header>
         <div className="window-body">{children}</div>
       </div>
