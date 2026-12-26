@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { compose, container, type Power } from '../api/engine'
+import { compose, container, keepTrying, listen, type Power } from '../api/engine'
 import { language, t, useLanguage } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Menu, placeFrom, type MenuItem, type MenuPlace } from '../ui/Menu'
@@ -33,15 +33,16 @@ export function Home() {
   const search = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    // CasaOS may still be starting, so keep asking until both have been read.
-    let stopped = false
-    const load = async (what: () => Promise<void>) => { try { await what() } catch { if (!stopped) setTimeout(() => { if (!stopped) void load(what) }, 4000) } }
-    void load(loadSettings); void load(loadWallpaper)
-    return () => { stopped = true }
+    const stops = [keepTrying(loadSettings), keepTrying(loadWallpaper)]
+    for (const work of ['start', 'stop', 'restart', 'uninstall']) stops.push(listen(`app:${work}-error`, (p) => toast(p.message || `${p['app:name']}: ${work} failed.`)))
+    return () => stops.forEach((stop) => stop())
   }, [])
+  const list = useRef(apps.apps); list.current = apps.apps
+  /** Counts openings, so a slow answer cannot replace or close a window opened since. */
+  const turn = useRef(0)
 
-  const open = (next: Panel, from: Element | null) => { setPopup(undefined); setOrigin(from); setPanel(next) }
-  const tileOf = (name: string) => document.querySelector(`[data-app="${CSS.escape(name)}"]`)
+  const open = (next: Panel, from: Element | null) => { turn.current++; setPopup(undefined); setOrigin(from); setPanel(next) }
+  const tileOf = (name: string) => document.querySelector(`[data-app="${CSS.escape(name)}"] .app-open`)
   const hold = (name: string, on: boolean) => setBusy((b) => { const next = new Set(b); if (on) next.add(name); else next.delete(name); return next })
 
   async function act(app: App, work: () => Promise<unknown>) {
@@ -50,7 +51,22 @@ export function Home() {
     catch (e) { toast(e instanceof Error ? e.message : String(e)) }
     finally { hold(app.name, false) }
   }
-  const setPowerOf = (app: App, state: Power) => (app.kind === 'app' ? compose : container).power(app.name, state)
+  /** CasaOS answers at once and works on in the background, so stay busy until it says it is done. */
+  async function finished(app: App, work: Power | 'uninstall', ask: () => Promise<unknown>) {
+    if (app.kind !== 'app') return ask()
+    let stops: (() => void)[] = []
+    const done = new Promise<void>((resolve) => {
+      const mine = (p: Record<string, any>) => { if (p['app:name'] === app.name) resolve() }
+      const check = setInterval(() => {
+        const now = list.current.find((a) => a.name === app.name)
+        if (work === 'uninstall' ? !now : work === 'start' ? now?.status === 'running' : work === 'stop' && now?.status !== 'running') resolve()
+      }, 1000)
+      const limit = setTimeout(resolve, 90_000)
+      stops = [listen(`app:${work}-end`, mine), listen(`app:${work}-error`, mine), () => clearInterval(check), () => clearTimeout(limit)]
+    })
+    try { await ask(); await done } finally { stops.forEach((stop) => stop()) }
+  }
+  const setPowerOf = (app: App, state: Power) => finished(app, state, () => (app.kind === 'app' ? compose : container).power(app.name, state))
 
   /** CasaOS's own page waits until a starting app answers. */
   function launchPage(app: App) {
@@ -64,13 +80,15 @@ export function Home() {
     if (!url && !stopped) { toast(`${app.title} has no web page to open.`); return }
     if (app.kind === 'link') { markNew(app.name, false); window.open(url, '_blank', 'noreferrer'); return }
     if (stopped) void act(app, () => setPowerOf(app, 'start'))
-    if (url) window.open(stopped || fresh.includes(app.name) ? launchPage(app) : url, '_blank', stopped || fresh.includes(app.name) ? '' : 'noreferrer')
+    if (url) window.open(stopped || fresh.includes(app.name) ? launchPage(app) : url, '_blank', stopped || fresh.includes(app.name) ? 'noopener' : 'noreferrer')
     markNew(app.name, false)
   }
 
   async function showTips(app: App) {
+    const at = turn.current
     try {
       const tips = (await compose.get(app.name))?.store_info?.tips
+      if (turn.current !== at) return
       open({ kind: 'tips', app, text: tips?.custom || appTitle(tips?.before_install, language(), 'No tips for this app.') }, tileOf(app.name))
     } catch (e) { toast((e as Error).message) }
   }
@@ -88,7 +106,7 @@ export function Home() {
     await container.archive(app.name)
     await compose.install(yaml)
   })
-  const update = (app: App) => act(app, async () => { const r = await compose.update(app.name); toast(r?.message || t('No updates are currently available for the application.')) })
+  const update = (app: App) => act(app, async () => { const r = await compose.update(app.name); if (r?.message) toast(r.message) })
 
   function appMenu(app: App, place: MenuPlace) {
     if (app.kind === 'container') return
@@ -103,7 +121,7 @@ export function Home() {
       app.kind === 'v1app' && { label: t('Rebuild'), disabled: waiting, onSelect: () => void rebuild(app) },
       !link && running && { label: t('Restart'), disabled: waiting, onSelect: () => void act(app, () => setPowerOf(app, 'restart')) },
       !link && { label: t(running ? 'Stop' : 'Start'), disabled: waiting, onSelect: () => void act(app, () => setPowerOf(app, running ? 'stop' : 'start')) },
-      link ? { label: t('Delete'), danger: true, onSelect: () => void act(app, () => apps.saveLinks(apps.links.filter((l) => l.name !== app.name))) }
+      link ? { label: t('Delete'), danger: true, onSelect: () => void act(app, () => apps.saveLinks((links) => links.filter((l) => l.name !== app.name))) }
         : { label: t('Uninstall'), danger: true, disabled: waiting, onSelect: () => open({ kind: 'uninstall', app }, tileOf(app.name)) },
     ]
     setPopup({ place, label: app.title, items: items.filter((i): i is MenuItem => Boolean(i)) })
@@ -137,7 +155,7 @@ export function Home() {
             <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: openClassic }, { label: t('Custom Install APP'), onSelect: openClassic }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
           {apps.failed && <p role="alert" className="notice">The app list is not answering. HomeOS keeps trying.</p>}
           {!apps.loading && !apps.apps.length && <p className="quiet">No apps yet. Open the App Store to install one.</p>}
-          <AppGrid apps={apps.apps} busy={busy} label={t('Apps')} onOpen={openApp} onMenu={appMenu} onMove={apps.move} onDrop={() => void apps.saveOrder()} />
+          <AppGrid apps={apps.apps} busy={busy} label={t('Apps')} onOpen={openApp} onMenu={appMenu} onMove={apps.move} onDrop={(name) => void apps.saveOrder(name)} />
         </section>
         {legacyShown && <section><div className="apps-head"><h1>Older apps</h1></div><AppGrid apps={apps.legacy} busy={busy} label="Older apps" onOpen={openApp} onMenu={appMenu} /></section>}
         {settings.recommend_switch && <Recommended apps={apps.apps} onSyncthing={(app) => (app ? openApp(app) : openClassic())} />}
@@ -158,23 +176,24 @@ export function Home() {
       { label: t('Settings'), icon: <Icon name="gear" />, onOpen: (from) => open({ kind: 'settings' }, from) },
       { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, onOpen: openClassic },
     ]} />
-    {panel && <Window key={panel.kind === 'wallpaper' ? 'wallpaper' : 'panel'} title={title} origin={origin} wide={panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
-      {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => setPanel({ kind: 'wallpaper' })} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
+    {panel && <Window key={turn.current} title={title} origin={origin} wide={panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
+      {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
       {panel.kind === 'account' && <AccountPanel />}
       {panel.kind === 'wallpaper' && <WallpaperPanel />}
       {panel.kind === 'usage' && <UsagePanel />}
       {panel.kind === 'usb' && <UsbPanel live={live} />}
       {panel.kind === 'tips' && <p className="tips">{panel.text}</p>}
       {panel.kind === 'link' && <LinkForm app={panel.app} taken={apps.apps.map((a) => a.name)} onSave={async (link) => {
-        const saved = { ...link, app_type: 'LinkApp', status: 'running' }
-        await apps.saveLinks(panel.app ? apps.links.map((l) => (l.name === link.name ? { ...l, ...saved } : l)) : [...apps.links, saved])
+        const saved = { ...link, app_type: 'LinkApp', status: 'running' }, at = turn.current
+        // Older links also carry `host` and `type`, which the original interface would put back over the new address.
+        await apps.saveLinks((links) => (panel.app ? links.map((l) => (l.name === link.name ? saved : l)) : [...links, saved]))
         if (!panel.app) markNew(link.name, true)
-        setPanel(undefined)
+        if (turn.current === at) setPanel(undefined)
       }} />}
       {panel.kind === 'uninstall' && <Uninstall app={panel.app} onCancel={() => setPanel(undefined)} onConfirm={(deleteData) => {
         const { app } = panel
         setPanel(undefined); markNew(app.name, false)
-        void act(app, () => (app.kind === 'app' ? compose : container).uninstall(app.name, deleteData))
+        void act(app, () => finished(app, 'uninstall', () => (app.kind === 'app' ? compose : container).uninstall(app.name, deleteData)))
       }} />}
     </Window>}
     {popup && <Menu place={popup.place} label={popup.label} items={popup.items} onClose={() => setPopup(undefined)}>{popup.body === 'widgets' && <WidgetSwitches choices={choices} />}</Menu>}
@@ -189,7 +208,7 @@ function LinkForm({ app, taken, onSave }: { app?: App; taken: string[]; onSave: 
     e.preventDefault()
     const form = new FormData(e.currentTarget), get = (k: string) => String(form.get(k) ?? '').trim()
     const link = { hostname: get('url'), name: app?.name ?? get('name'), icon: get('icon') }
-    if (!/^https?:\/\/[^/\s]+/i.test(link.hostname)) { setError('Start the address with http:// or https://'); return }
+    if (!/^(https?:)?\/\/[^/\s]+/i.test(link.hostname)) { setError('Start the address with http:// or https://'); return }
     if (!app && taken.includes(link.name)) { setError(`There is already an app called ${link.name}.`); return }
     try { await onSave(link) } catch (x) { setError((x as Error).message) }
   }

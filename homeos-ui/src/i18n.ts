@@ -19,14 +19,16 @@ const CORRECTIONS: Record<string, Words> = { en_us: { Apps: 'Apps' } }
 let words: Words = {}, lang = 'en_us'
 const listeners = new Set<() => void>()
 
+/** The language itself, or another form of it: British English gives American English. */
+export const closest = (code: string) => (code in loaders ? code : Object.keys(loaders).find((c) => c.startsWith(code.slice(0, 2) + '_')))
+
 function initial() {
   const saved = localStorage.getItem('lang') ?? navigator.language.toLowerCase().replace('-', '_')
-  if (saved in loaders) return saved
-  return Object.keys(loaders).find((code) => code.startsWith(saved.slice(0, 2) + '_')) ?? 'en_us'
+  return closest(saved) ?? 'en_us'
 }
 
 export async function setLanguage(code: string = initial()) {
-  const next = code in loaders ? code : 'en_us'
+  const next = closest(code) ?? 'en_us'
   const loaded = await loaders[next]!()
   words = { ...loaded, ...CORRECTIONS[next] }; lang = next
   localStorage.setItem('lang', next)

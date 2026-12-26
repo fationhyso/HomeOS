@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, avatarUrl, read } from '../api/engine'
-import { LANGUAGES, t } from '../i18n'
+import { LANGUAGES, closest, t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
 import { toast } from '../ui/toast'
@@ -91,7 +91,7 @@ export function SettingsPanel({ hasLegacy, onWallpaper, onPower }: { hasLegacy: 
   return <>
     <Switch label={t('Show Search Bar')} checked={s.search_switch} onChange={(on) => void changeSetting('search_switch', on, 'Show Search Bar')} />
     {s.search_switch && <label className="setting"><span>{t('Search Engine')}</span><select value={s.search_engine} onChange={(e) => void changeSetting('search_engine', e.target.value, 'Search Engine')}>{SEARCH_ENGINES.map((e) => <option key={e.name} value={e.url}>{e.name}</option>)}</select></label>}
-    <label className="setting"><span>{t('Language')}</span><select value={s.lang} onChange={(e) => void changeSetting('lang', e.target.value, 'Language')}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
+    <label className="setting"><span>{t('Language')}</span><select value={closest(s.lang) ?? 'en_us'} onChange={(e) => void changeSetting('lang', e.target.value, 'Language')}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
     <Port />
     <div className="setting"><span>{t('Wallpaper')}</span><button className="value" onClick={onWallpaper}>{t('Change')}</button></div>
     {hasLegacy && <Switch label={t('Show other Docker container app(s)')} checked={s.existing_apps_switch} onChange={(on) => void changeSetting('existing_apps_switch', on, 'Show other Docker container app(s)')} />}

@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 20_000,
   expect: { timeout: 5_000 },
   fullyParallel: true, // lets e2e.sh split the tests between containers
-  maxFailures: 6,
+  maxFailures: 20,
   workers: 1, // the fake engine holds one shared state
   reporter: 'line',
   use: { baseURL: 'http://127.0.0.1:8099', trace: 'retain-on-failure', viewport: { width: 1366, height: 850 } },

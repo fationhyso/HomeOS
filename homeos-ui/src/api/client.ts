@@ -38,12 +38,16 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
   }
 
   async function renew() {
+    const sent = localStorage.getItem('refresh_token')
     const response = await fetcher('/v1/users/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: localStorage.getItem('refresh_token') }),
+      body: JSON.stringify({ refresh_token: sent }),
     })
     const body = await read(response)
+    // The person signed out, or another tab renewed, while this was on its way.
+    const kept = localStorage.getItem('refresh_token')
+    if (kept !== sent) { if (kept) return; throw new ApiError('Signed out', 401) }
     if (response.ok && body?.success === 200) return saveTokens(body.data)
     // CasaOS refuses with a 401. Anything else, such as the 404 and 405 its gateway gives
     // while services are still starting, must not end the sign-in.
@@ -70,7 +74,9 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
       response = await attempt(accessToken())
     }
     const body = await read(response)
-    if (!response.ok) throw failure(response, body)
+    // Some CasaOS services report a failed change inside a successful answer.
+    const refused = method !== 'GET' && typeof body?.success === 'number' && body.success !== 200
+    if (!response.ok || refused) throw failure(response, body)
     return body
   }
 

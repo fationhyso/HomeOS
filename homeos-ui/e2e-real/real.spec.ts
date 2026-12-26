@@ -85,7 +85,7 @@ test('the app order is saved and the original interface shows the same order', a
   const names = () => page.getByTestId('app').locator('.app-name').allTextContents()
   await expect.poll(async () => (await names()).length).toBeGreaterThan(1)
   const before = await names()
-  await page.getByTestId('app').first().focus()
+  await page.getByTestId('app').first().locator('.app-open').focus()
   await page.keyboard.press('Alt+ArrowRight')
   const after = [before[1], before[0], ...before.slice(2)]
   await expect.poll(names).toEqual(after)

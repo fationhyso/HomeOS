@@ -72,9 +72,17 @@ export function moveApp(order: string[], name: string, over: string) {
   return next
 }
 
+/** Repeats one move on a list that may have changed elsewhere: the app goes after the same neighbour. */
+export function repeatMove(order: string[], moved: string[], name: string) {
+  const list = [...order, ...moved.filter((n) => !order.includes(n))].filter((n) => n !== name)
+  const before = moved[moved.indexOf(name) - 1]
+  list.splice(before === undefined ? 0 : list.indexOf(before) + 1, 0, name)
+  return list
+}
+
 export function appUrl(app: App, serverHost: string) {
   let address: string
-  if (app.kind === 'link') address = app.hostname ?? ''
+  if (app.kind === 'link') address = app.hostname?.startsWith('//') ? location.protocol + app.hostname : app.hostname ?? ''
   else {
     if (!app.hostname && !app.port && !app.index) return undefined
     const path = app.index && !app.index.startsWith('/') ? `/${app.index}` : app.index ?? ''

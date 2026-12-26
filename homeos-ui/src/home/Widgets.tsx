@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { listen, loadCustom, read, saveCustom } from '../api/engine'
+import { changeCustom, keepTrying, listen, loadCustom, read } from '../api/engine'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
@@ -9,29 +9,27 @@ import { formatClock } from './clock'
 
 export const WIDGETS = [{ name: 'clock', title: 'Clock' }, { name: 'cpu', title: 'System Status' }, { name: 'disks', title: 'Storage Status' }, { name: 'network', title: 'Network Status' }]
 
+type SavedWidget = { name: string; show: boolean }
+const hiddenIn = (saved: unknown) => new Set((Array.isArray(saved) ? (saved as SavedWidget[]) : []).filter((w) => !w.show).map((w) => w.name))
+
 export function useWidgetChoices() {
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const others = useRef<{ name: string; show: boolean }[]>([])
-  const loaded = useRef(false)
-  async function load() {
-    const saved = await loadCustom('widgets_config')
-    loaded.current = true
-    if (!Array.isArray(saved)) return new Set<string>()
-    others.current = saved.filter((w) => !WIDGETS.some((x) => x.name === w.name))
-    const next = new Set<string>(saved.filter((w) => !w.show).map((w) => w.name))
-    setHidden(next)
-    return next
-  }
-  useEffect(() => { load().catch(() => {}) }, [])
+  const [hidden, setHidden] = useState<Set<string>>(new Set()), changes = useRef(0)
+  useEffect(() => keepTrying(async () => {
+    const at = changes.current, saved = await loadCustom('widgets_config')
+    if (at === changes.current) setHidden(hiddenIn(saved))
+  }), [])
   async function toggle(name: string, show: boolean) {
-    let before = hidden
-    // The whole list is saved at once, so it must have been read first.
-    if (!loaded.current) { try { before = await load() } catch { cannotSave(t('Widgets Settings')); return } }
-    const next = new Set(before)
-    if (show) next.delete(name); else next.add(name)
-    setHidden(next)
-    try { await saveCustom('widgets_config', [...WIDGETS.map((w) => ({ name: w.name, show: !next.has(w.name) })), ...others.current]) }
-    catch { setHidden(before); cannotSave(t('Widgets Settings')) }
+    const change = ++changes.current
+    const set = (on: boolean) => setHidden((old) => { const next = new Set(old); if (on) next.delete(name); else next.add(name); return next })
+    set(show)
+    try {
+      const saved = await changeCustom('widgets_config', (now) => {
+        const old: SavedWidget[] = Array.isArray(now) ? now : []
+        const all = [...old, ...WIDGETS.filter((w) => !old.some((o) => o.name === w.name)).map((w) => ({ name: w.name, show: true }))]
+        return all.map((w) => (w.name === name ? { ...w, show } : w))
+      })
+      if (change === changes.current) setHidden(hiddenIn(saved))
+    } catch { set(!show); cannotSave(t('Widgets Settings')) }
   }
   return { hidden, toggle }
 }

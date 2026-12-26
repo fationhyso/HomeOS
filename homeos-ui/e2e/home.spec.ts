@@ -227,7 +227,7 @@ test('changing the language changes the words, is saved, and survives a reload',
 
 test('works by keyboard: open an app menu, move an app, and stay inside an open window', async ({ page }) => {
   await signIn(page)
-  const first = page.getByTestId('app').first()
+  const first = page.getByTestId('app').first().locator('.app-open')
   await first.focus()
   await page.keyboard.press('Alt+ArrowRight')
   await expect.poll(() => appNames(page)).toEqual(['Immich', 'Jellyfin', 'Grafana', 'Nextcloud', 'Router'])

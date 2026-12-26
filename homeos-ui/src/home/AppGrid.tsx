@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { halt, nudge, send } from '../motion/driver'
 import { Spring } from '../motion/spring'
+import { Icon } from '../ui/Icon'
 import type { App } from './apps'
 import { useNewApps } from './newApps'
 
@@ -29,7 +30,7 @@ interface Props {
   onOpen: (app: App) => void
   onMenu: (app: App, e: { x: number; y: number }) => void
   onMove?: (name: string, over: string) => void
-  onDrop?: () => void
+  onDrop?: (name: string) => void
 }
 
 export function AppGrid({ apps, busy, label, onOpen, onMenu, onMove, onDrop }: Props) {
@@ -42,7 +43,7 @@ export function AppGrid({ apps, busy, label, onOpen, onMenu, onMove, onDrop }: P
   // After any change of order or size, each icon travels from where it was.
   useLayoutEffect(() => {
     const map = tiles.current, now = new Set(apps.map((a) => a.name))
-    for (const [name, tile] of map) if (!now.has(name)) { tile.stop(); map.delete(name); if (drag.current?.name === name) { drag.current = null; redraw((n) => n + 1) } }
+    for (const [name, tile] of map) if (!now.has(name)) { tile.stop(); map.delete(name); if (drag.current?.name === name) { if (drag.current.moved) latest.current.onDrop?.(name); drag.current = null; redraw((n) => n + 1) } }
     grid.current!.querySelectorAll<HTMLElement>('[data-app]').forEach((el) => {
       const name = el.dataset.app!, known = map.get(name)
       if (!known || known.el !== el) { known?.stop(); map.set(name, new Tile(el)); return }
@@ -86,13 +87,14 @@ export function AppGrid({ apps, busy, label, onOpen, onMenu, onMove, onDrop }: P
       clearTimeout(hold.current)
       const d = drag.current
       drag.current = null
+      if (pressed.current) setTimeout(() => { pressed.current = false }, 50)
       if (!d) return
       const tile = tiles.current.get(d.name)
       if (tile) send(tile.scale, 1)
       if (!d.on) return
       pressed.current = true; setTimeout(() => { pressed.current = false }, 50)
       if (tile) { tile.el.classList.remove('dragging'); tile.grip(false); send(tile.x, 0); send(tile.y, 0) }
-      if (d.moved) latest.current.onDrop?.()
+      if (d.moved) latest.current.onDrop?.(d.name)
     }
     addEventListener('pointermove', moved); addEventListener('pointerup', ended); addEventListener('pointercancel', ended)
     return () => { removeEventListener('pointermove', moved); removeEventListener('pointerup', ended); removeEventListener('pointercancel', ended) }
@@ -103,33 +105,38 @@ export function AppGrid({ apps, busy, label, onOpen, onMenu, onMove, onDrop }: P
     const tile = tiles.current.get(app.name)!, g = grid.current!.getBoundingClientRect(), { clientX: x, clientY: y } = e
     drag.current = { name: app.name, x, y, px: x, py: y, gx: x - g.left - tile.left - tile.x.value, gy: y - g.top - tile.top - tile.y.value, on: false, moved: false }
     send(tile.scale, 0.88)
-    if (e.pointerType !== 'mouse') hold.current = window.setTimeout(() => { pressed.current = true; setTimeout(() => { pressed.current = false }, 700); onMenu(app, { x, y }) }, 500)
+    if (e.pointerType !== 'mouse') hold.current = window.setTimeout(() => { pressed.current = true; onMenu(app, { x, y }) }, 500)
   }
   function shift(app: App, e: React.KeyboardEvent) {
     const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    const over = by && e.altKey ? apps[apps.indexOf(app) + by] : undefined
+    if (!by || !e.altKey) return
+    e.preventDefault() // otherwise the browser goes back or forward a page
+    const over = apps[apps.indexOf(app) + by]
     if (!over || !onMove) return
-    e.preventDefault(); onMove(app.name, over.name); setTimeout(() => latest.current.onDrop?.())
+    onMove(app.name, over.name); onDrop?.(app.name)
   }
 
   return (
     <div ref={grid} className="apps" role="group" aria-label={label}>
       {apps.map((app) => (
-        <button key={app.name} data-app={app.name} data-testid={onMove ? 'app' : 'legacy-app'} title={app.title}
+        <div key={app.name} data-app={app.name} data-testid={onMove ? 'app' : 'legacy-app'}
           className={`app${app.status === 'running' ? '' : ' off'}${busy.has(app.name) ? ' busy' : ''}`}
-          aria-busy={busy.has(app.name)} aria-description={app.status === 'running' ? undefined : 'Stopped'}
-          onClick={() => { if (!pressed.current) onOpen(app) }}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); clearTimeout(hold.current); if (pressed.current) return; const r = e.currentTarget.getBoundingClientRect(); onMenu(app, e.clientX ? { x: e.clientX, y: e.clientY } : { x: r.left + 20, y: r.top + r.height }) }}
-          onPointerDown={(e) => down(app, e)} onKeyDown={(e) => shift(app, e)}
+          onPointerDown={(e) => down(app, e)}
           onPointerEnter={(e) => { const tile = tiles.current.get(app.name); if (tile && e.pointerType === 'mouse' && !drag.current) send(tile.scale, 1.07) }}
           onPointerLeave={() => { const tile = tiles.current.get(app.name); if (tile && !drag.current?.on) send(tile.scale, 1) }}>
+          <button className="app-open" title={app.title} aria-busy={busy.has(app.name)} aria-description={app.status === 'running' ? undefined : 'Stopped'}
+            onClick={() => { if (!pressed.current) onOpen(app) }} onKeyDown={(e) => shift(app, e)}>
           <span className="app-pic" data-origin>
             <img src={app.icon || FALLBACK} alt="" draggable={false} onError={(e) => { if (!e.currentTarget.src.endsWith(FALLBACK)) e.currentTarget.src = FALLBACK }} />
             {busy.has(app.name) && <i className="spinner" />}
           </span>
           {fresh.includes(app.name) && <span className="new">{t('NEW')}</span>}
           <span className="app-name">{app.title}</span>
-        </button>
+          </button>
+          {app.kind !== 'container' && <button className="app-more" aria-label={`Options for ${app.title}`} onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(app, { x: r.left, y: r.bottom + 6 }) }}><Icon name="more" /></button>}
+        </div>
       ))}
     </div>
   )

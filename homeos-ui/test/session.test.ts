@@ -86,3 +86,18 @@ test('signing in still works when the version cannot be read', async () => {
   await createClient({ fetcher }).signIn('sam', 'x')
   expect(localStorage.getItem('version')).not.toBeNull()
 })
+
+test('signing out while a renewal is on its way stays signed out', async () => {
+  let release = () => {}
+  const wait = new Promise<void>((r) => { release = r })
+  const fetcher = vi.fn(async (url: string) => { if (url !== '/v1/users/refresh') return json(401, {}); await wait; return json(200, { success: 200, data: tokens }) })
+  const client = createClient({ fetcher }), request = client.get('/v1/a').catch(() => {})
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
+  client.signOut(); release(); await request
+  expect(localStorage.getItem('access_token')).toBeNull()
+})
+
+test('an engine answer that reports failure counts as a failure', async () => {
+  const fetcher = vi.fn(async () => json(200, { success: 500, message: 'port is in use' }))
+  await expect(createClient({ fetcher }).put('/v1/x', {})).rejects.toThrow('port is in use')
+})

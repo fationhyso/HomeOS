@@ -44,7 +44,7 @@ export function Window({ title, origin, wide, onClosed, children }: { title: str
     const s = spring.current = new Spring(0, { stiffness: 190, damping: 24, precision: 0.0006, onChange: draw })
     s.onRest = () => { if (s.target === 0) closed.current() }
     s.jump(0); send(s, 1)
-    el.focus({ preventScroll: true })
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true })
     return () => {
       halt(s)
       if (stage) stage.style.transform = ''

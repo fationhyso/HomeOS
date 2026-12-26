@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { appTitle, appUrl, moveApp, readGrid, readLinks, sortApps, type App } from '../src/home/apps'
+import { appTitle, appUrl, moveApp, repeatMove, readGrid, readLinks, sortApps, type App } from '../src/home/apps'
 
 const app = (name: string, more: Partial<App> = {}): App => ({ name, title: name, icon: '', kind: 'app', status: 'running', ...more })
 const names = (list: App[]) => list.map((a) => a.name)
@@ -54,4 +54,10 @@ test('reads saved links in both the current and the older form, once each', () =
   expect(links.map((l) => [l.name, l.hostname, l.kind])).toEqual([['Router', 'http://10.0.0.1', 'link'], ['Older', 'http://10.0.0.2', 'link']])
   expect(appUrl(links[0]!, 'nas.local')).toBe('http://10.0.0.1')
   expect(readLinks('')).toEqual([])
+})
+
+test('repeats a move on an order that changed elsewhere, keeping the other changes', () => {
+  expect(repeatMove(['a', 'b', 'c'], ['b', 'a', 'c'], 'a')).toEqual(['b', 'a', 'c'])
+  expect(repeatMove(['c', 'b', 'a', 'Files'], ['b', 'a', 'c'], 'a')).toEqual(['c', 'b', 'a', 'Files'])
+  expect(repeatMove(['b', 'c'], ['a', 'b', 'c'], 'a')).toEqual(['a', 'b', 'c'])
 })

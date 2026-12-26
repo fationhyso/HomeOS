@@ -16,9 +16,29 @@ export const api = createClient({
 /** Most engine answers wrap their value in `data`. */
 export const read = async (url: string) => (await api.get(url))?.data
 export const loadCustom = (key: string) => read(`/v1/users/current/custom/${key}`)
-export const saveCustom = async (key: string, value: unknown) => {
-  const body = await api.post(`/v1/users/current/custom/${key}`, value)
-  if (body?.success !== undefined && body.success !== 200) throw new Error(body.message)
+export const saveCustom = async (key: string, value: unknown) => { await api.post(`/v1/users/current/custom/${key}`, value) }
+
+const saving: Record<string, Promise<unknown>> = {}
+/**
+ * Each choice is saved as one whole list, shared with other tabs, other devices and the original
+ * interface. So read it again, change only what the person changed, and save one change at a time.
+ */
+export function changeCustom<T>(key: string, change: (saved: any) => T): Promise<T> {
+  const run = (saving[key] ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const next = change(await loadCustom(key))
+    await saveCustom(key, next)
+    return next
+  })
+  saving[key] = run
+  return run
+}
+
+/** CasaOS may still be starting, so keep asking until it answers. Returns a way to stop. */
+export function keepTrying(work: () => Promise<unknown>) {
+  let timer: ReturnType<typeof setTimeout> | undefined, stopped = false
+  const run = () => { work().catch(() => { if (!stopped) timer = setTimeout(run, 4000) }) }
+  run()
+  return () => { stopped = true; clearTimeout(timer) }
 }
 
 const JSON_TYPE = { 'Content-Type': 'application/json' }
@@ -44,8 +64,15 @@ type Listener = (properties: Record<string, any>) => void
 let socket: any
 
 /** Live events. The connection retries on its own for as long as the page is open. */
+const connect = () => { socket ??= io({ path: '/v2/message_bus/socket.io/', transports: ['websocket', 'polling'], reconnectionDelayMax: 5000 }) }
+/** Runs when live events return after a gap, during which some were missed. */
+export function onReconnect(fn: () => void) {
+  connect()
+  socket.on('reconnect', fn)
+  return () => { socket.off('reconnect', fn) }
+}
 export function listen(name: string, fn: Listener) {
-  socket ??= io({ path: '/v2/message_bus/socket.io/', transports: ['websocket', 'polling'], reconnectionDelayMax: 5000 })
+  connect()
   const handler = (event: any) => fn(event?.Properties ?? event?.properties ?? {})
   socket.on(name, handler)
   return () => { socket.off(name, handler) }

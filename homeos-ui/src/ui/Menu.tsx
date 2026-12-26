@@ -30,10 +30,9 @@ export function Menu({ place, items = [], children, label, onClose }: { place: M
   }, [place])
 
   useEffect(() => {
-    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) closing.current() }
     const leave = () => closing.current()
-    addEventListener('pointerdown', outside, true); addEventListener('resize', leave)
-    return () => { removeEventListener('pointerdown', outside, true); removeEventListener('resize', leave) }
+    addEventListener('resize', leave)
+    return () => removeEventListener('resize', leave)
   }, [])
 
   function keys(e: React.KeyboardEvent) {
@@ -45,11 +44,13 @@ export function Menu({ place, items = [], children, label, onClose }: { place: M
     all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus()
   }
 
-  return createPortal(
+  // The backdrop takes the click that closes the menu, so it does not also open what is underneath.
+  return createPortal(<>
+    <div className="menu-back" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose() }} />
     <div ref={box} className="menu" role={children ? 'group' : 'menu'} aria-label={label} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()}>
       {items.map((item) => (
         <button key={item.label} role="menuitem" disabled={item.disabled} className={item.danger ? 'danger' : ''} onClick={() => { onClose(); item.onSelect() }}>{item.label}</button>
       ))}
       {children}
-    </div>, document.body)
+    </div></>, document.body)
 }

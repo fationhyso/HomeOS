@@ -57,7 +57,7 @@ function route(method, path, query, body) {
   if (compose) {
     const app = state.apps.find((a) => a.name === compose[1])
     if (!app) return [404, { message: 'app not found' }]
-    if (compose[2] && method === 'PUT') { app.status = body === 'stop' ? 'exited' : 'running'; return ok('') }
+    if (compose[2] && method === 'PUT') { if (state.background) return ok(''); app.status = body === 'stop' ? 'exited' : 'running'; io.emit(`app:${body}-end`, { Properties: { 'app:name': app.name } }); return ok('') }
     if (method === 'PATCH') { io.emit('app:update-end', { Properties: { 'app:name': app.name, 'docker:image:updated': 'false' } }); return ok('') }
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); state.deletedData = query.get('delete_config_folder'); return ok('') }
     return ok({ status: app.status, store_info: { scheme: 'http', hostname: '', port_map: app.port, index: '/', tips: { before_install: { en_us: 'Sign in as **admin**.' }, custom: '' } }, compose: { name: app.name, services: { [app.name]: { image: app.image } } } })
