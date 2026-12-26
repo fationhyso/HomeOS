@@ -40,7 +40,8 @@ export class Spring {
   to(target: number, velocity?: number) {
     this.target = target
     if (velocity !== undefined) this.velocity = velocity
-    if (this.reduced()) this.finish()
+    // Already there counts as arriving, or whoever is waiting for the end would wait forever.
+    if (this.reduced() || this.resting) this.finish()
   }
 
   jump(value: number) {

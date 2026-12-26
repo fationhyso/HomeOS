@@ -32,3 +32,11 @@ test('stays stable after a long frame such as a sleeping tab', () => {
   run(s, 3)
   expect(s.value).toBe(100)
 })
+
+test('sent back before it has moved, it still reports that it arrived', () => {
+  let rests = 0
+  const s = new Spring(0, { onRest: () => { rests++ } })
+  s.to(1); s.to(0)
+  expect(s.resting).toBe(true)
+  expect(rests).toBe(1)
+})
