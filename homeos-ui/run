@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs a Node command for this project inside Docker, so Node need not be installed.
+cd "$(dirname "$0")" || exit 1
+mkdir -p ../.cache/npm
+exec docker run --rm --init --memory 2g --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e npm_config_cache=/npm -e npm_config_update_notifier=false \
+  -v "$PWD:/app" -v "$PWD/../.cache/npm:/npm" -w /app \
+  ${RUN_ARGS:-} "${RUN_IMAGE:-node:24-bookworm-slim}" "$@"
