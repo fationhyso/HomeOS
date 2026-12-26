@@ -66,6 +66,7 @@ test('saving another setting leaves the password alone, and a new one is used', 
   expect((await passwords(page)).at(-1)).toBe('pa$1')
   await menu(page, 'Settings')
   await expect(page.getByLabel('Host port 1')).toHaveValue('9104')
+  await expect(page.getByLabel('Web port')).toHaveValue('9104')
   await page.getByLabel('Value 2').fill('new$2x')
   await save(page)
   await expect.poll(async () => (await passwords(page)).at(-1), { timeout: 60_000 }).toBe('new$2x')
