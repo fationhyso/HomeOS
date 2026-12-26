@@ -259,3 +259,40 @@ test.describe('with reduced motion on', () => {
     expect(await page.getByRole('dialog').count()).toBe(0)
   })
 })
+
+test('while the app service restarts, the apps stay on screen instead of vanishing', async ({ page }) => {
+  test.setTimeout(40_000)
+  await signIn(page)
+  await expect(page.getByTestId('app')).toHaveCount(5)
+  await post(page, '/__state', { fail: { 'GET /v2/app_management/web/appgrid': 404 } })
+  await expect(page.getByRole('alert')).toContainText('keeps trying', { timeout: 18_000 })
+  await expect(page.getByTestId('app')).toHaveCount(5)
+  await post(page, '/__state', { fail: {} })
+  await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 8_000 })
+})
+
+test('choices that could not be read at first are never overwritten with defaults', async ({ page }) => {
+  await signIn(page)
+  const before = (await engine(page)).custom
+  await post(page, '/__state', {
+    custom: { ...before, system: { ...before.system, search_engine: 'https://www.bing.com/search?q=' }, widgets_config: [{ name: 'disks', show: false }] },
+    fail: Object.fromEntries(['system', 'app_order', 'link', 'widgets_config'].map((k) => [`GET /v1/users/current/custom/${k}`, 404])),
+  })
+  await page.reload()
+  await expect(page.getByTestId('clock')).toBeVisible()
+  await page.waitForTimeout(500)
+  await post(page, '/__state', { fail: {} })
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('switch', { name: 'Show recommended apps' }).click()
+  await expect.poll(async () => (await engine(page)).custom.system.recommend_switch).toBe(false)
+  expect((await engine(page)).custom.system.search_engine).toBe('https://www.bing.com/search?q=')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Widget settings' }).click()
+  await page.getByRole('switch', { name: 'Network status' }).click()
+  await expect.poll(async () => (await engine(page)).custom.widgets_config).toEqual(expect.arrayContaining([{ name: 'disks', show: false }, { name: 'network', show: false }]))
+  await page.keyboard.press('Escape')
+
+  await expect.poll(() => appNames(page), { timeout: 8_000 }).toEqual(['Jellyfin', 'Immich', 'Grafana', 'Nextcloud', 'Router'])
+})

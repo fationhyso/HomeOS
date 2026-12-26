@@ -17,13 +17,17 @@ const listeners = new Set<() => void>()
 function set(next: SystemSettings) { settings = next; listeners.forEach((l) => l()) }
 export const useSettings = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => settings)
 
+let loaded = false
 export async function loadSettings() {
   const saved = await loadCustom('system')
+  loaded = true
   if (saved && typeof saved === 'object') set({ ...settings, ...saved })
 }
 export const cannotSave = (what: string) => toast(`${what} could not be saved. The previous choice is back.`)
 
 export async function changeSetting<K extends keyof SystemSettings>(key: K, value: SystemSettings[K], label: string) {
+  // Saving writes every setting at once, so the saved ones must have been read first.
+  if (!loaded) { try { await loadSettings() } catch { cannotSave(t(label)); return } }
   const before = settings[key]
   set({ ...settings, [key]: value })
   if (key === 'lang') await setLanguage(String(value))

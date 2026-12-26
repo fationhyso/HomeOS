@@ -58,3 +58,11 @@ test('a wrong password reports the engine message without trying to renew', asyn
   await expect(client.signIn('sam', 'nope')).rejects.toThrow('User does not exist or password is invalid')
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
+
+test.each([404, 405, 502])('a %i while the engine is still starting does not sign the person out', async (status) => {
+  const { fetcher } = engine(() => json(status, { message: 'Method Not Allowed' }))
+  const onSignedOut = vi.fn()
+  await expect(createClient({ fetcher, onSignedOut }).get('/v1/a')).rejects.toThrow()
+  expect(onSignedOut).not.toHaveBeenCalled()
+  expect(localStorage.getItem('refresh_token')).toBe('r1')
+})

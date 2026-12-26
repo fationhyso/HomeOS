@@ -32,7 +32,13 @@ export function Home() {
   const [popup, setPopup] = useState<Popup>(), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [power, setPower] = useState<'restart' | 'off'>()
   const search = useRef<HTMLInputElement>(null)
 
-  useEffect(() => { void Promise.allSettled([loadSettings(), loadWallpaper()]) }, [])
+  useEffect(() => {
+    // CasaOS may still be starting, so keep asking until both have been read.
+    let stopped = false
+    const load = async (what: () => Promise<void>) => { try { await what() } catch { if (!stopped) setTimeout(() => { if (!stopped) void load(what) }, 4000) } }
+    void load(loadSettings); void load(loadWallpaper)
+    return () => { stopped = true }
+  }, [])
 
   const open = (next: Panel, from: Element | null) => { setPopup(undefined); setOrigin(from); setPanel(next) }
   const tileOf = (name: string) => document.querySelector(`[data-app="${CSS.escape(name)}"]`)

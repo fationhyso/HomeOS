@@ -12,15 +12,22 @@ export const WIDGETS = [{ name: 'clock', title: 'Clock' }, { name: 'cpu', title:
 export function useWidgetChoices() {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const others = useRef<{ name: string; show: boolean }[]>([])
-  useEffect(() => {
-    void loadCustom('widgets_config').then((saved) => {
-      if (!Array.isArray(saved)) return
-      others.current = saved.filter((w) => !WIDGETS.some((x) => x.name === w.name))
-      setHidden(new Set(saved.filter((w) => !w.show).map((w) => w.name)))
-    }).catch(() => {})
-  }, [])
+  const loaded = useRef(false)
+  async function load() {
+    const saved = await loadCustom('widgets_config')
+    loaded.current = true
+    if (!Array.isArray(saved)) return new Set<string>()
+    others.current = saved.filter((w) => !WIDGETS.some((x) => x.name === w.name))
+    const next = new Set<string>(saved.filter((w) => !w.show).map((w) => w.name))
+    setHidden(next)
+    return next
+  }
+  useEffect(() => { load().catch(() => {}) }, [])
   async function toggle(name: string, show: boolean) {
-    const before = hidden, next = new Set(hidden)
+    let before = hidden
+    // The whole list is saved at once, so it must have been read first.
+    if (!loaded.current) { try { before = await load() } catch { cannotSave(t('Widgets Settings')); return } }
+    const next = new Set(before)
     if (show) next.delete(name); else next.add(name)
     setHidden(next)
     try { await saveCustom('widgets_config', [...WIDGETS.map((w) => ({ name: w.name, show: !next.has(w.name) })), ...others.current]) }

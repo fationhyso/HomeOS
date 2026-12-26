@@ -12,18 +12,25 @@ export function useApps() {
   const lang = useLanguage()
   const [raw, setRaw] = useState<any[]>(), [links, setLinks] = useState<SavedLink[]>([])
   const [order, setOrder] = useState<string[]>([]), [failed, setFailed] = useState(false)
-  const savedOrder = useRef<string[]>([]), misses = useRef(0)
+  const savedOrder = useRef<string[]>(undefined), misses = useRef(0)
 
   const reload = useCallback(async () => {
     try {
+      // Until the saved order has been read, no icons are shown, so it cannot be overwritten.
+      if (!savedOrder.current) {
+        const saved = await loadCustom('app_order')
+        savedOrder.current = Array.isArray(saved?.data) ? (saved.data as string[]) : []
+        setOrder(savedOrder.current)
+      }
       const [grid, saved] = await Promise.all([api.get('/v2/app_management/web/appgrid'), loadCustom('link')])
+      if (typeof grid !== 'object') throw new Error('The app list is not ready')
       setRaw(grid?.data ?? []); setLinks(Array.isArray(saved) ? saved : [])
       misses.current = 0; setFailed(false)
     } catch { if (++misses.current >= 3) setFailed(true) }
   }, [])
 
   useEffect(() => {
-    void loadCustom('app_order').then((o) => { savedOrder.current = Array.isArray(o?.data) ? o.data : []; setOrder(savedOrder.current) }).catch(() => {}).then(reload)
+    void reload()
     const timer = setInterval(reload, 5000)
     const stops = REFRESH.map((name) => listen(name, () => void reload()))
     stops.push(listen('app:install-end', (p) => markNew(p['app:name'], true)))
@@ -38,10 +45,10 @@ export function useApps() {
   /** Names CasaOS saved that are not shown here, such as its own Files tile, stay in the list. */
   const saveOrder = useCallback(async () => {
     try { await saveCustom('app_order', { data: full }); savedOrder.current = full }
-    catch { setOrder(savedOrder.current); cannotSave('The app order') }
+    catch { setOrder(savedOrder.current ?? []); cannotSave('The app order') }
   }, [full])
 
-  const saveLinks = useCallback(async (next: SavedLink[]) => { await saveCustom('link', next); setLinks(next) }, [])
+  const saveLinks = useCallback(async (next: SavedLink[]) => { if (raw === undefined) throw new Error('Your links are still loading. Try again in a moment.'); await saveCustom('link', next); setLinks(next) }, [raw])
   return { apps, legacy, links, loading: raw === undefined, failed, reload, move, saveOrder, saveLinks }
 }
 export type Apps = ReturnType<typeof useApps>

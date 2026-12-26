@@ -45,8 +45,9 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
     })
     const body = await read(response)
     if (response.ok && body?.success === 200) return saveTokens(body.data)
-    // Only a clear refusal ends the sign-in. An engine that is restarting does not.
-    if (response.status < 500) signedOut()
+    // CasaOS refuses with a 401. Anything else, such as the 404 and 405 its gateway gives
+    // while services are still starting, must not end the sign-in.
+    if (response.status === 401) signedOut()
     throw failure(response, body)
   }
 
