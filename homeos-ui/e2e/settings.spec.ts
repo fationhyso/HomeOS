@@ -6,6 +6,7 @@ const openSettings = async (page: any, name: string) => {
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(page.getByLabel('App Name')).toHaveValue(name)
 }
+const install = (page: any) => page.getByRole('dialog', { name: 'Custom Install' }).getByRole('button', { name: 'Install', exact: true })
 const saved = async (page: any) => (await engine(page)).saved
 
 test('changes one setting of an app and leaves the rest of its file alone', async ({ page }) => {
@@ -35,7 +36,7 @@ test('installs an app by hand, choosing a folder', async ({ page }) => {
   await signIn(page)
   await page.getByRole('button', { name: 'Add an app' }).click()
   await page.getByRole('menuitem', { name: 'Install a customized app' }).click()
-  await page.getByRole('button', { name: 'Install', exact: true }).click()
+  await install(page).click()
   await expect(page.getByLabel('Docker Image')).toHaveAttribute('aria-invalid', 'true')
   await page.getByLabel('Docker Image').fill('nginx'); await page.getByLabel('App Name').fill('My Site')
   await page.getByRole('button', { name: 'Add port' }).click()
@@ -46,7 +47,7 @@ test('installs an app by hand, choosing a folder', async ({ page }) => {
   await page.getByRole('button', { name: 'Use this folder' }).click()
   await expect(page.getByLabel('Host folder 1')).toHaveValue('/DATA/Media')
   await page.getByLabel('Container folder 1').fill('/media')
-  await page.getByRole('button', { name: 'Install', exact: true }).click()
+  await install(page).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const out = parse((await engine(page)).installs[0])
   expect(out).toMatchObject({ name: 'my-site', services: { 'my-site': { image: 'nginx:latest', ports: [{ published: '8085', target: 80 }], volumes: [{ source: '/DATA/Media', target: '/media' }] } }, 'x-casaos': { main: 'my-site', port_map: '8085' } })
@@ -74,7 +75,7 @@ test('Custom Install in the store starts from the store settings', async ({ page
   await page.getByRole('article').getByRole('button', { name: 'Custom Install' }).click()
   await expect(page.getByLabel('Host port 1')).toHaveValue('5000')
   await page.getByLabel('Host port 1').fill('5050')
-  await page.getByRole('button', { name: 'Install', exact: true }).click()
+  await install(page).click()
   await expect.poll(async () => (await engine(page)).installs?.[0]).toMatch(/published: "5050"/)
 })
 
@@ -100,6 +101,7 @@ test('exports the settings file, and tips can be edited', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit' }).click()
   await page.getByRole('textbox', { name: 'Tips' }).fill('Ask Sam for the key')
   await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('textbox', { name: 'Tips' })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toContainText('Ask Sam for the key')
   expect(parse((await saved(page)).yaml)['x-casaos'].tips.custom).toBe('Ask Sam for the key')
 })
