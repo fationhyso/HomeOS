@@ -40,7 +40,7 @@ export function NoticeCards({ state, onStorage }: { state: ReturnType<typeof use
     <div className="cards">
       {notices.map(([name, n]) => (
         <section key={name} className="card glass" aria-label={n.title}>
-          <img src={n.icon || icon('default')} alt="" /><div><h3>{n.error ? `${n.title}: something went wrong` : t('Installing {title}', { title: n.title })}</h3>
+          <img src={n.icon || icon('default')} alt="" /><div><h3>{n.error ? `${n.title}: something went wrong` : n.saving ? `Saving ${n.title}` : t('Installing {title}', { title: n.title })}</h3>
             {n.error ? <p>{n.error}</p> : <div className="bar" role="progressbar" aria-valuenow={n.progress} aria-label={n.title}><i style={{ transform: `scaleX(${(n.progress ?? 0) / 100})` }} /></div>}</div>
           <button className="round" aria-label={t('Close')} onClick={() => state.dismiss(name)}><Icon name="close" /></button>
         </section>

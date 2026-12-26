@@ -19,6 +19,9 @@ const STORE = {
 }
 const storeYaml = (id) => `name: ${id}\nservices:\n  ${id}:\n    image: ${id}:1\n    ports:\n      - target: 5000\n        published: "5000"\n        protocol: tcp\nx-casaos:\n  port_map: "5000"\n`
 
+// As the engine writes it: dollar signs doubled, main part not first.
+const appYaml = (a) => `name: ${a.name}\nservices:\n  a-helper:\n    image: helper:1\n  ${a.name}:\n    image: ${a.image}\n    environment:\n      PASS: a$$b\n    healthcheck:\n      test: [CMD, "true"]\n    network_mode: bridge\n    ports:\n      - mode: ingress\n        target: 80\n        published: "${a.port}"\n        protocol: tcp\nx-casaos:\n  main: ${a.name}\n  port_map: "${a.port}"\n  scheme: http\n  title:\n    en_us: ${a.title.en_us}\n  tips:\n    before_install:\n      en_us: Sign in as **admin**.\n`
+
 let state
 function reset() {
   state = {
@@ -72,6 +75,12 @@ function route(method, path, query, body) {
     if (!app) return [404, { message: 'app not found' }]
     if (compose[2] && method === 'PUT') { if (state.background) return ok(''); app.status = body === 'stop' ? 'exited' : 'running'; io.emit(`app:${body}-end`, { Properties: { 'app:name': app.name } }); return ok('') }
     if (method === 'PATCH') { io.emit('app:update-end', { Properties: { 'app:name': app.name, 'docker:image:updated': 'false' } }); return ok('') }
+    if (method === 'PUT') {
+      const used = state.taken.filter((p) => body.includes(`published: "${p}"`))
+      if (used.length) return [400, { message: 'there are ports in use', data: { ports_in_use: { TCP: used, UDP: [] } } }]
+      state.saved = { name: app.name, yaml: body }; return ok('')
+    }
+    if (query.accept === 'application/yaml') return [200, state.saved?.name === app.name ? state.saved.yaml.replaceAll('$', '$$$$') : appYaml(app)]
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); state.deletedData = query.get('delete_config_folder'); return ok('') }
     return ok({ status: app.status, store_info: { scheme: 'http', hostname: '', port_map: app.port, index: '/', tips: { before_install: { en_us: 'Sign in as **admin**.' }, custom: '' } }, compose: { name: app.name, services: { [app.name]: { image: app.image } } } })
   }
@@ -83,6 +92,8 @@ function route(method, path, query, body) {
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); return ok('') }
   }
   switch (`${method} ${path}`) {
+    case 'GET /v1/container/networks': return ok([{ driver: 'bridge', id: '1', name: 'bridge' }, { driver: 'host', id: '2', name: 'host' }, { driver: 'bridge', id: '3', name: 'lan' }])
+    case 'GET /v1/folder': return ok({ content: query.get('path') === '/DATA' ? ['AppData', 'Media'].map((n) => ({ name: n, path: `/DATA/${n}`, is_dir: true })).concat([{ name: 'note.txt', path: '/DATA/note.txt', is_dir: false }]) : [] })
     case 'GET /v2/app_management/apps': {
       const some = query.get('recommend') === 'true' ? ['frigate', 'filler-2'] : query.get('author_type') === 'community' ? ['frigate'] : Object.keys(STORE)
       return [200, { data: { list: Object.fromEntries(some.map((id) => [id, STORE[id]])), installed: state.installed } }]

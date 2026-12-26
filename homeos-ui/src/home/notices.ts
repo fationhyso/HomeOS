@@ -1,6 +1,6 @@
 import { appTitle } from './apps'
 
-export interface Notice { title: string; icon: string; progress?: number; error?: string }
+export interface Notice { title: string; icon: string; progress?: number; error?: string; saving?: boolean }
 export type Notices = Record<string, Notice>
 export interface AppEvent { name: string; properties: Record<string, string> }
 
@@ -15,7 +15,8 @@ export function applyAppEvent(notices: Notices, event: AppEvent, lang = 'en_us')
   const { [name]: current, ...others } = notices
   const base = { title: current?.title ?? titleOf(p, lang), icon: p['app:icon'] || current?.icon || '' }
   switch (event.name) {
-    case 'app:install-begin': case 'app:update-begin': case 'app:apply-changes-begin':
+    case 'app:apply-changes-begin': return { ...others, [name]: { ...base, progress: 0, saving: true } }
+    case 'app:install-begin': case 'app:update-begin':
       return { ...others, [name]: { ...base, progress: 0 } }
     case 'app:install-progress': case 'app:update-progress': {
       const value = Number(p['app:progress'])

@@ -49,6 +49,8 @@ export type Power = 'start' | 'stop' | 'restart'
 export const compose = {
   get: (name: string) => read(composeUrl(name)),
   power: (name: string, state: Power) => api.put(`${composeUrl(name)}/status`, JSON.stringify(state), JSON_TYPE),
+  yaml: (name: string): Promise<string> => api.get(composeUrl(name), { Accept: 'application/yaml' }),
+  apply: (name: string, yaml: string) => api.put(`${composeUrl(name)}?dry_run=false&check_port_conflict=true`, yaml, { 'Content-Type': 'application/yaml' }),
   update: (name: string) => api.patch(composeUrl(name)),
   uninstall: (name: string, deleteData: boolean) => api.delete(`${composeUrl(name)}?delete_config_folder=${deleteData}`),
   install: (yaml: string, checkPorts = false) => api.post(`/v2/app_management/compose?dry_run=false&check_port_conflict=${checkPorts}`, yaml, { 'Content-Type': 'application/yaml' }),

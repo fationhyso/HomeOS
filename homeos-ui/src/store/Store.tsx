@@ -24,9 +24,15 @@ const Picture = ({ src, className }: { src: string; className: string }) => (
     onError={(e) => { if (!e.currentTarget.src.endsWith(FALLBACK)) e.currentTarget.src = FALLBACK }} />
 )
 
+async function fileOf(app: StoreApp): Promise<string> {
+  const yaml = await api.get(`${BASE}/apps/${encodeURIComponent(app.id)}/compose`, { Accept: 'application/yaml' })
+  if (typeof yaml !== 'string') throw new Error(t('There was an error installing the application, please try again!'))
+  return yaml
+}
+
 type Asking = { id: string; tips?: string; ports?: Port[] }
 
-export function Store({ notices, first, onOpen, onClassic, onForget }: { notices: Notices; first?: string; onOpen: (id: string) => void; onClassic: () => void; onForget: (id: string) => void }) {
+export function Store({ notices, first, onOpen, onCustom, onForget }: { notices: Notices; first?: string; onOpen: (id: string) => void; onCustom: (yaml?: string) => void; onForget: (id: string) => void }) {
   useLanguage()
   const [store, setStore] = useState(kept), [failed, setFailed] = useState(false), [arch, setArch] = useState('')
   const [search, setSearch] = useState(''), [category, setCategory] = useState('All'), [maker, setMaker] = useState('All'), [made, setMade] = useState<ReadonlySet<string>>()
@@ -90,12 +96,14 @@ export function Store({ notices, first, onOpen, onClassic, onForget }: { notices
     if (!sure && app.tips) { setAsking({ id: app.id, tips: app.tips }); setDetail((d) => (d?.id === app.id ? d : { id: app.id })); return }
     setAsking(undefined); hold(app.id, true)
     try {
-      const yaml = moves ? movePorts(file.current, moves) : await api.get(`${BASE}/apps/${encodeURIComponent(app.id)}/compose`, { Accept: 'application/yaml' })
-      if (typeof yaml !== 'string') throw new Error(t('There was an error installing the application, please try again!'))
+      const yaml = moves ? movePorts(file.current, moves) : await fileOf(app)
       await send_(app, yaml)
     } catch (e) { hold(app.id, false); setErrors((x) => ({ ...x, [app.id]: reason(e) })) }
   }
 
+  async function customize(app: StoreApp) {
+    try { onCustom(await fileOf(app)) } catch (e) { setErrors((x) => ({ ...x, [app.id]: reason(e) })) }
+  }
   const problem = (id: string) => errors[id] ?? notices[id]?.error
   const button = (app: StoreApp) => {
     const notice = notices[app.id], busy = notice ? notice.error === undefined : starting.has(app.id)
@@ -116,7 +124,7 @@ export function Store({ notices, first, onOpen, onClassic, onForget }: { notices
           <label className="store-search"><Icon name="search" /><input type="search" value={search} placeholder={t('Search an app...')} aria-label={t('Search an app...')} onChange={(e) => setSearch(e.target.value)} /></label>
           <select aria-label="Made by" value={maker} onChange={(e) => setMaker(e.target.value)}>{MAKERS.map(([value, name]) => <option key={value} value={value}>{value === 'All' ? 'Made by anyone' : name}</option>)}</select>
           <button className="value" aria-expanded={sources} onClick={() => setSources(!sources)}>Sources</button>
-          <button className="value" title="Opens in CasaOS" aria-description="Opens in CasaOS" onClick={onClassic}>{t('Custom Install')}</button>
+          <button className="value" onClick={() => onCustom()}>{t('Custom Install')}</button>
         </div>
         {sources && <Sources onChanged={() => void load()} />}
         <div className="chips">{categories.map((c) => <button key={c} aria-pressed={c === category} onClick={() => setCategory(c)}>{c}</button>)}</div>
@@ -134,7 +142,7 @@ export function Store({ notices, first, onOpen, onClassic, onForget }: { notices
           ))}
         </div>
       </div>
-      {detail && shown && <Detail key={detail.id} app={shown} from={detail.from} arch={arch} list={list} button={asking?.id === shown.id ? null : button(shown)} problem={problem(shown.id)} onClassic={onClassic}
+      {detail && shown && <Detail key={detail.id} app={shown} from={detail.from} arch={arch} list={list} button={asking?.id === shown.id ? null : button(shown)} problem={problem(shown.id)} onCustom={() => void customize(shown)}
         onClosed={() => { setDetail(undefined); setAsking(undefined) }}>
         {asking?.id === shown.id && <Ask key={asking.ports ? 'ports' : 'tips'} asking={asking} onCancel={() => setAsking(undefined)} onInstall={(moves) => void install(shown, true, moves)} />}
       </Detail>}
@@ -163,7 +171,7 @@ function Ask({ asking, onCancel, onInstall }: { asking: Asking; onCancel: () => 
 }
 
 /** The app's icon travels from its place in the list to the top of the page, and back again. */
-function Detail({ app, from, arch, list, button, problem, onClassic, onClosed, children }: { app: StoreApp; from?: DOMRect; arch: string; list: React.RefObject<HTMLDivElement | null>; button: React.ReactNode; problem?: string; onClassic: () => void; onClosed: () => void; children: React.ReactNode }) {
+function Detail({ app, from, arch, list, button, problem, onCustom, onClosed, children }: { app: StoreApp; from?: DOMRect; arch: string; list: React.RefObject<HTMLDivElement | null>; button: React.ReactNode; problem?: string; onCustom: () => void; onClosed: () => void; children: React.ReactNode }) {
   const page = useRef<HTMLElement>(null), icon = useRef<HTMLDivElement>(null), back = useRef<HTMLButtonElement>(null)
   const spring = useRef<Spring>(null), start = useRef(from), closed = useRef(onClosed)
   closed.current = onClosed
@@ -206,7 +214,7 @@ function Detail({ app, from, arch, list, button, problem, onClassic, onClosed, c
     <article ref={page} className="store-detail" aria-label={app.title}>
       <button ref={back} className="value store-back" onClick={leave}><Icon name="back" />{t('Back')}</button>
       <div className="store-top"><div ref={icon} className="store-big"><Picture className="" src={app.icon} /></div>
-        <div className="fades"><h3>{app.title}</h3><p>{app.tagline}</p><div className="store-do">{button}{button && <button className="value" title="Opens in CasaOS" aria-description="Opens in CasaOS" onClick={onClassic}>{t('Custom Install')}</button>}</div></div></div>
+        <div className="fades"><h3>{app.title}</h3><p>{app.tagline}</p><div className="store-do">{button}{button && <button className="value" onClick={onCustom}>{t('Custom Install')}</button>}</div></div></div>
       <div className="fades">
         {!runsHere(app, arch) && <p className="bad">{t('Not compatible with {arch} devices.', { arch: archName(arch) })}</p>}
         {problem && <p role="alert" className="error">{problem}</p>}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { halt, send } from '../motion/driver'
 import { Spring } from '../motion/spring'
 import { t } from '../i18n'
@@ -7,13 +7,18 @@ import { Icon } from './Icon'
 const mix = (a: number, b: number, p: number) => a + (b - a) * p
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
 
+/** Lets what is inside a window close it. */
+export const CloseWindow = createContext<() => void>(() => {})
+
 /** A window that grows out of whatever opened it, and can be sent back at any moment. */
-export function Window({ title, origin, wide, tall, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; tall?: boolean; onClosed: () => void; children: ReactNode }) {
+export function Window({ title, origin, wide, tall, mayClose, onClosed, children }: { title: string; origin: Element | null; wide?: boolean; tall?: boolean; mayClose?: () => boolean; onClosed: () => void; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null), dim = useRef<HTMLDivElement>(null)
   const spring = useRef<Spring>(null), closed = useRef(onClosed)
   closed.current = onClosed
+  const allowed = useRef(mayClose); allowed.current = mayClose
 
   const close = () => {
+    if (allowed.current && !allowed.current()) return
     const s = spring.current!
     s.stiffness = 240; s.damping = 29
     frame.current!.inert = true
@@ -69,7 +74,7 @@ export function Window({ title, origin, wide, tall, onClosed, children }: { titl
       <div ref={dim} className="dim" />
       <div ref={frame} className={tall ? 'window tall' : wide ? 'window wide' : 'window'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header><h2>{title}</h2><button className="round" aria-label={t('Close')} onClick={close}><Icon name="close" /></button></header>
-        <div className="window-body">{children}</div>
+        <div className="window-body"><CloseWindow value={close}>{children}</CloseWindow></div>
       </div>
     </div>
   )

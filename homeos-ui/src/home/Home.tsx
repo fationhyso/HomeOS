@@ -3,7 +3,9 @@ import { compose, container, keepTrying, listen, type Power } from '../api/engin
 import { language, t, useLanguage } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Menu, placeFrom, type MenuItem, type MenuPlace } from '../ui/Menu'
-import { Rich } from '../ui/Rich'
+import { AppSettings } from '../settings/AppSettings'
+import { fromEngine } from '../settings/compose'
+import { Tips } from '../settings/Tips'
 import { Store } from '../store/Store'
 import { toast } from '../ui/toast'
 import { Window } from '../ui/Window'
@@ -20,7 +22,7 @@ import { useApps } from './useApps'
 import { loadWallpaper } from './wallpaper'
 import { Clock, NetworkWidget, StatusWidget, StorageWidget, UsagePanel, WidgetSwitches, useLive, useWidgetChoices } from './Widgets'
 
-type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
+type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'form'; yaml?: string; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
 type Popup = { place: MenuPlace; label: string; items?: MenuItem[]; body?: ReactNode }
 
 const isMac = () => /Mac/.test(navigator.platform)
@@ -42,7 +44,7 @@ export function Home() {
   }, [])
   const list = useRef(apps.apps); list.current = apps.apps
   /** Counts openings, so a slow answer cannot replace or close a window opened since. */
-  const turn = useRef(0)
+  const turn = useRef(0), guard = useRef<() => boolean>(undefined)
 
   const open = (next: Panel, from: Element | null) => { turn.current++; setPopup(undefined); setOrigin(from); setPanel(next) }
   const tileOf = (name: string) => document.querySelector(`[data-app="${CSS.escape(name)}"] .app-open`)
@@ -92,7 +94,15 @@ export function Home() {
     try {
       const tips = (await compose.get(app.name))?.store_info?.tips
       if (turn.current !== at) return
-      open({ kind: 'tips', app, text: tips?.custom || appTitle(tips?.before_install, language(), 'No tips for this app.') }, tileOf(app.name))
+      open({ kind: 'tips', app, text: tips?.custom || appTitle(tips?.before_install, language(), '') }, tileOf(app.name))
+    } catch (e) { toast((e as Error).message) }
+  }
+  async function openSettings(app: App) {
+    const at = turn.current
+    try {
+      const yaml = await compose.yaml(app.name)
+      if (typeof yaml !== 'string') throw new Error(`The settings of ${app.title} could not be read.`)
+      if (turn.current === at) open({ kind: 'form', app, yaml: fromEngine(yaml) }, tileOf(app.name))
     } catch (e) { toast((e as Error).message) }
   }
   async function exportCompose(app: App) {
@@ -117,7 +127,7 @@ export function Home() {
     const items: (MenuItem | false)[] = [
       { label: t(running ? 'Open' : 'launch-and-open'), onSelect: () => openApp(app) },
       v2 && { label: t('Tips'), onSelect: () => void showTips(app) },
-      v2 && { label: t('Setting'), note: CLASSIC, onSelect: openClassic },
+      v2 && { label: t('Setting'), disabled: waiting, onSelect: () => void openSettings(app) },
       link && { label: t('Setting'), onSelect: () => open({ kind: 'link', app }, tileOf(app.name)) },
       v2 && !app.uncontrolled && { label: t('Check then update'), disabled: waiting, onSelect: () => void update(app) },
       app.kind === 'v1app' && { label: t('Export as Compose'), onSelect: () => void exportCompose(app) },
@@ -137,7 +147,7 @@ export function Home() {
   }
 
   const shown = (name: string) => !choices.hidden.has(name)
-  const title = !panel ? '' : { store: t('App Store'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
+  const title = !panel ? '' : { store: t('App Store'), form: panel.kind === 'form' && panel.app ? panel.app.title : t('Custom Install'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
   const legacyShown = settings.existing_apps_switch && apps.legacy.length > 0
 
   return <>
@@ -155,7 +165,7 @@ export function Home() {
         <section>
           <div className="apps-head"><h1>{t('Apps')}</h1><div>
             <button className="round" aria-label={t('Widgets Settings')} onClick={(e) => setPopup({ place: placeFrom(e), label: t('Widgets Settings'), body: 'widgets' })}><Icon name="sliders" /></button>
-            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: () => open({ kind: 'store' }, from) }, { label: t('Custom Install APP'), note: CLASSIC, onSelect: openClassic }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
+            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: () => open({ kind: 'store' }, from) }, { label: t('Custom Install APP'), onSelect: () => open({ kind: 'form' }, from) }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
           {apps.failed && <p role="alert" className="notice">The app list is not answering. HomeOS keeps trying.</p>}
           {!apps.loading && !apps.apps.length && <p className="quiet">No apps yet. Open the App Store to install one.</p>}
           <AppGrid apps={apps.apps} busy={busy} label={t('Apps')} onOpen={openApp} onMenu={appMenu} onMove={apps.move} onDrop={(name) => void apps.saveOrder(name)} />
@@ -179,17 +189,18 @@ export function Home() {
       { label: t('Settings'), icon: <Icon name="gear" />, onOpen: (from) => open({ kind: 'settings' }, from) },
       { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, note: CLASSIC, onOpen: openClassic },
     ]} />
-    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store'} wide={panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
+    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store'} mayClose={() => guard.current?.() ?? true} wide={panel.kind === 'form' || panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
       {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
       {panel.kind === 'account' && <AccountPanel />}
-      {panel.kind === 'store' && <Store notices={notices.notices} first={panel.first} onClassic={openClassic} onForget={notices.dismiss} onOpen={(id) => {
+      {panel.kind === 'form' && <AppSettings yaml={panel.yaml} name={panel.app?.name} guard={guard} />}
+      {panel.kind === 'store' && <Store notices={notices.notices} first={panel.first} onCustom={(yaml) => open({ kind: 'form', yaml }, null)} onForget={notices.dismiss} onOpen={(id) => {
         const app = apps.apps.find((a) => a.storeAppId === id || a.name === id)
         if (app) openApp(app); else toast('That app is still being added. Try again in a moment.')
       }} />}
       {panel.kind === 'wallpaper' && <WallpaperPanel />}
       {panel.kind === 'usage' && <UsagePanel />}
       {panel.kind === 'usb' && <UsbPanel live={live} />}
-      {panel.kind === 'tips' && <Rich text={panel.text} />}
+      {panel.kind === 'tips' && <Tips name={panel.app.name} text={panel.text} />}
       {panel.kind === 'link' && <LinkForm app={panel.app} taken={apps.apps.map((a) => a.name)} onSave={async (link) => {
         const saved = { ...link, app_type: 'LinkApp', status: 'running' }, at = turn.current
         // Older links also carry `host` and `type`, which the original interface would put back over the new address.

@@ -30,8 +30,10 @@ export function findApps(apps: StoreApp[], { search, category, only }: { search:
 export const runsHere = (app: Pick<StoreApp, 'architectures'>, arch: string) => !arch || !app.architectures.length || app.architectures.includes(arch)
 export const archName = (arch: string) => (arch === 'arm' ? 'armv7' : arch)
 
-export function memoryNeeded(compose: any, id: string) {
-  const found = /^([\d.]+)\s*([kmg]?)/i.exec(String(compose?.services?.[id]?.deploy?.resources?.reservations?.memory ?? ''))
+export const memoryNeeded = (compose: any, id: string) => parseMemory(String(compose?.services?.[id]?.deploy?.resources?.reservations?.memory ?? ''))
+/** Compose sizes are bytes, or a number with K, M or G. The answer is in MB. */
+export function parseMemory(size: string) {
+  const found = /^([\d.]+)\s*([kmg]?)/i.exec(size)
   if (!found) return undefined
   const unit = { '': 1 / 1048576, k: 1 / 1024, m: 1, g: 1024 }[found[2]!.toLowerCase()]!
   return Math.round(Number(found[1]) * unit) || undefined
