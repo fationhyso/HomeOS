@@ -114,6 +114,18 @@ test('exports the settings file, and tips can be edited', async ({ page }) => {
   expect(parse((await saved(page)).yaml)['x-casaos'].tips.custom).toBe('Ask Sam for the key')
 })
 
+test('@phone the add buttons cover nothing', async ({ page }) => {
+  await signIn(page); await page.getByRole('button', { name: 'Options for Immich' }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await page.getByText('More settings').click()
+  for (const what of ['port', 'folder', 'variable', 'device', 'command']) await page.getByRole('button', { name: `Add ${what}` }).click()
+  const covered = await page.locator('.form-scroll').evaluate((form) => {
+    const boxes = [...form.querySelectorAll('fieldset button:not(.with-pick button), fieldset input, fieldset select')].map((el) => ({ name: el.getAttribute('aria-label'), r: el.getBoundingClientRect() }))
+    return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `${a.name} / ${b.name}`))
+  })
+  expect(covered).toEqual([])
+})
+
 test('@phone app settings fit a phone', async ({ page }) => {
   await signIn(page); await page.getByRole('button', { name: 'Options for Immich' }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
