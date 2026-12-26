@@ -221,6 +221,7 @@ Each stage ends with something to try. Each gets its own plan.
 ## To confirm early
 
 - How long CasaOS sign-ins can be renewed after a device has been offline (start of stage 3).
+  Found in stage 1: CasaOS creates a new signing key whenever its user service starts, so a restart ends every sign-in at once. The receiving device's own service must be able to sign in again by itself after a restart, or pairing would break at every reboot.
 - That terminals, uploads and live updates all pass through the pairing link (start of stage 3).
 - That Beszel's released versions behave as its current source does (start of stage 4).
 

@@ -66,3 +66,23 @@ test.each([404, 405, 502])('a %i while the engine is still starting does not sig
   expect(onSignedOut).not.toHaveBeenCalled()
   expect(localStorage.getItem('refresh_token')).toBe('r1')
 })
+
+test('signing in leaves everything the original interface needs to accept it, and signing out clears it', async () => {
+  localStorage.clear()
+  const fetcher = vi.fn(async (url: string) => url === '/v1/users/login'
+    ? json(200, { success: 200, data: { token: tokens, user: { id: 1, username: 'sam' } } })
+    : json(200, { success: 200, data: { current_version: '0.4.15' } }))
+  const client = createClient({ fetcher })
+  await client.signIn('sam', 'x')
+  expect(localStorage.getItem('version')).toBe('0.4.15')
+  expect(JSON.parse(localStorage.getItem('user')!)).toEqual({ id: 1, username: 'sam' })
+  client.signOut()
+  expect(localStorage.getItem('user')).toBeNull()
+})
+
+test('signing in still works when the version cannot be read', async () => {
+  localStorage.clear()
+  const fetcher = vi.fn(async (url: string) => url === '/v1/users/login' ? json(200, { success: 200, data: { token: tokens, user: {} } }) : json(404, {}))
+  await createClient({ fetcher }).signIn('sam', 'x')
+  expect(localStorage.getItem('version')).not.toBeNull()
+})

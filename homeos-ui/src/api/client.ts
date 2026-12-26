@@ -13,7 +13,7 @@ export function saveTokens(tokens: Tokens) {
   for (const key of KEYS) localStorage.setItem(key, String(tokens[key]))
 }
 export function clearTokens() {
-  for (const key of KEYS) localStorage.removeItem(key)
+  for (const key of [...KEYS, 'user', 'wallpaper']) localStorage.removeItem(key)
 }
 export const accessToken = () => localStorage.getItem('access_token')
 
@@ -89,6 +89,10 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
       const body = await read(response)
       if (!response.ok || body?.success !== 200) throw failure(response, body)
       saveTokens(body.data.token)
+      // The original interface drops a sign-in that has no user or version beside it.
+      localStorage.setItem('user', JSON.stringify(body.data.user))
+      const version = await send('GET', '/v1/sys/version').then((r) => r?.data?.current_version, () => undefined)
+      localStorage.setItem('version', String(version ?? '0'))
       return body.data.user
     },
     signOut: signedOut,

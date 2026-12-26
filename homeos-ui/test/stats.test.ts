@@ -73,3 +73,8 @@ test('lists the eight busiest apps and does not count file cache as memory', () 
   expect(rows.cpu[0]).toMatchObject({ title: 'Plex', usage: 10 })
   expect(rows.memory[0]).toMatchObject({ title: 'Plex', usage: 500 })
 })
+
+test('gives no power reading when the machine has no working energy counter', () => {
+  const still = (timestamp: number) => ({ percent: 0, model: 'intel', power: { value: 0, timestamp } })
+  expect(cpuPower(still(1), still(3))).toBeUndefined()
+})

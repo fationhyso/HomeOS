@@ -27,6 +27,7 @@ export function readUtilization(raw: Record<string, unknown>): Utilization {
 /** Watts between two readings. Only Intel processors report an energy counter. */
 export function cpuPower(before: Cpu | undefined, now: Cpu | undefined) {
   if (now?.model !== 'intel' || !before?.power || !now.power) return undefined
+  if (!now.power.value) return undefined
   const seconds = now.power.timestamp - before.power.timestamp
   const joules = (now.power.value - before.power.value) / 1_000_000
   return seconds > 0 && joules >= 0 ? joules / seconds : undefined
