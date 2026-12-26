@@ -1,0 +1,144 @@
+// A stand-in for the CasaOS engine, for development and tests only.
+// It answers in the same formats as CasaOS and serves the built interface at /next/.
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import socketio from 'socket.io'
+
+const port = Number(process.env.PORT ?? 8099)
+const dist = fileURLToPath(new URL('../dist/', import.meta.url))
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff': 'font/woff', '.json': 'application/json' }
+const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5b7fd6"/><circle cx="32" cy="32" r="16" fill="#fff"/></svg>')
+
+let state
+function reset() {
+  state = {
+    token: 'access-1', refresh: 'refresh-1', serial: 1, calls: [], fail: {},
+    user: { id: 1, username: 'sam', role: 'admin', nickname: '', avatar: '' }, password: 'secret123',
+    custom: {
+      system: { lang: 'en_us', search_engine: 'https://duckduckgo.com/?q=', search_switch: true, recommend_switch: true, shortcuts_switch: true, widgets_switch: true, existing_apps_switch: true, rss_switch: false },
+      app_order: { data: ['jellyfin', 'immich', 'App Store', 'Files'] },
+      link: [{ name: 'Router', hostname: 'http://10.0.0.1', icon: '', app_type: 'LinkApp', status: 'running' }],
+    },
+    apps: ['Immich', 'Jellyfin', 'Grafana', 'Nextcloud'].map((t, i) => ({
+      name: t.toLowerCase(), app_type: 'v2app', title: { en_us: t }, icon: ICON, status: t === 'Grafana' ? 'exited' : 'running',
+      scheme: 'http', hostname: '', port: String(9000 + i), index: '/', image: t.toLowerCase() + ':1', store_app_id: t.toLowerCase(), is_uncontrolled: false,
+    })).concat([{ name: 'oldapp', app_type: 'v1app', title: { en_us: 'Old app' }, icon: '', status: 'running', scheme: 'http', hostname: '', port: '9100', index: '/', image: 'old:1' }]),
+    usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [],
+  }
+}
+reset()
+
+const now = () => Math.floor(Date.now() / 1000)
+function utilization() {
+  state.sent += 40_000; state.recv += 900_000
+  return {
+    cpu: { percent: 14, num: 4, temperature: 41, model: 'intel', power: { value: Date.now() * 9000, timestamp: Date.now() / 1000 } },
+    mem: { total: 16e9, used: 7.8e9, available: 8.2e9, usedPercent: 49 },
+    net: [{ name: 'eth0', bytesSent: state.sent, bytesRecv: state.recv, time: now() }, { name: 'wlan0', bytesSent: 10, bytesRecv: 10, time: now() }],
+    sys_disk: { size: 4e12, used: 2.1e12, avail: 1.9e12, health: true },
+    sys_usb: [{ name: 'sdb', model: 'Travel drive', size: 64e9, avail: 40e9, children: [{ name: 'sdb1', mount_point: '/media/travel', size: 64e9, avail: 40e9 }] }],
+  }
+}
+
+const ok = (data) => [200, { success: 200, message: 'ok', data }]
+const stats = (total, system, usage) => ({ cpu_stats: { cpu_usage: { total_usage: total }, system_cpu_usage: system }, memory_stats: { usage, stats: { inactive_file: 1e6 } } })
+
+function route(method, path, query, body) {
+  const custom = path.match(/^\/v1\/users\/current\/custom\/(\w+)$/)
+  if (custom) {
+    const key = custom[1]
+    if (method === 'POST') state.custom[key] = body
+    if (method === 'DELETE') delete state.custom[key]
+    return ok(state.custom[key] ?? '')
+  }
+  const compose = path.match(/^\/v2\/app_management\/compose\/([\w-]+)(\/status)?$/)
+  if (compose) {
+    const app = state.apps.find((a) => a.name === compose[1])
+    if (!app) return [404, { message: 'app not found' }]
+    if (compose[2] && method === 'PUT') { app.status = body === 'stop' ? 'exited' : 'running'; return ok('') }
+    if (method === 'PATCH') { io.emit('app:update-end', { Properties: { 'app:name': app.name, 'docker:image:updated': 'false' } }); return ok('') }
+    if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); state.deletedData = query.get('delete_config_folder'); return ok('') }
+    return ok({ status: app.status, store_info: { scheme: 'http', hostname: '', port_map: app.port, index: '/', tips: { before_install: { en_us: 'Sign in as **admin**.' }, custom: '' } }, compose: { name: app.name, services: { [app.name]: { image: app.image } } } })
+  }
+  const container = path.match(/^\/v1\/container\/([\w-]+)(\/state|\/compose|\/archive)?$/)
+  if (container && container[1] !== 'usage') {
+    const app = state.apps.find((a) => a.name === container[1])
+    if (container[2] === '/state') { app.status = body.state === 'stop' ? 'exited' : 'running'; return ok('') }
+    if (container[2] === '/compose') return [200, 'name: oldapp\nservices: {}\n']
+    if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); return ok('') }
+  }
+  switch (`${method} ${path}`) {
+    case 'GET /v1/users/status': return ok({ initialized: true, key: '' })
+    case 'GET /v1/users/current': return ok(state.user)
+    case 'PUT /v1/users/current': Object.assign(state.user, body); return ok(state.user)
+    case 'PUT /v1/users/current/password':
+      if (body.old_password !== state.password) return [400, { success: 10011, message: 'Old password is wrong' }]
+      state.password = body.password; return ok(state.user)
+    case 'PUT /v1/users/avatar': state.avatar = body.file; return ok(state.user)
+    case 'PUT /v1/users/current/image/wallpaper': case 'POST /v1/users/current/image/wallpaper':
+      return ok({ path: '/x/wallpaper.jpg', file_name: 'wallpaper.jpg', online_path: '/v1/users/image?path=wallpaper.jpg' })
+    case 'GET /v1/sys/utilization': return ok(utilization())
+    case 'GET /v1/sys/hardware': return ok({ drive_model: 'Test board', arch: 'amd64' })
+    case 'GET /v1/sys/version': return ok({ current_version: '0.4.15', need_update: Boolean(state.update), version: { change_log: '- Faster *everything*' } })
+    case 'PUT /v1/sys/state/restart': case 'PUT /v1/sys/state/off': return ok('The operation will be completed shortly.')
+    case 'GET /v1/gateway/port': return ok(state.port)
+    case 'PUT /v1/gateway/port': return ok('')
+    case 'GET /v1/usb/usb-auto-mount': return ok(state.usbAuto)
+    case 'PUT /v1/usb/usb-auto-mount': state.usbAuto = body.state === 'on' ? 'True' : 'False'; return ok('')
+    case 'DELETE /v1/disks/usb': state.ejected = body; return ok('')
+    case 'GET /v1/container/usage': return ok([{ title: 'Immich', icon: ICON, data: stats(300, 1999, 9e8), previous: stats(200, 1000, 9e8) }, { title: 'Jellyfin', icon: ICON, data: stats(210, 1999, 4e8), previous: stats(200, 1000, 4e8) }])
+    case 'GET /v2/app_management/web/appgrid': return [200, { data: state.apps }]
+    case 'GET /v2/users/events': return [200, state.letters]
+    case 'GET /v2/app_management/compose': return [200, { data: Object.fromEntries(state.apps.map((a) => [a.name, { store_info: { store_app_id: a.name } }])) }]
+  }
+  return [404, { message: `The fake engine has no ${method} ${path}` }]
+}
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://x'), path = url.pathname
+  if (path.startsWith('/v2/message_bus/socket.io/')) return
+  const chunks = []
+  req.on('data', (c) => chunks.push(c)).on('end', () => {
+    const text = Buffer.concat(chunks).toString()
+    let body = text; try { body = JSON.parse(text) } catch { /* plain text or a file */ }
+    const send = (status, data) => { res.writeHead(status, { 'Content-Type': typeof data === 'string' ? 'text/plain' : 'application/json' }); res.end(typeof data === 'string' ? data : JSON.stringify(data)) }
+
+    // Test controls
+    if (path === '/__reset') { reset(); return send(200, {}) }
+    if (path === '/__state') { if (req.method === 'POST') Object.assign(state, body); return send(200, state) }
+    if (path === '/__emit') { io.emit(body.name, { Name: body.name, Properties: body.properties }); return send(200, {}) }
+    if (path === '/__drop') { for (const s of Object.values(io.sockets.connected)) s.conn.close(); return send(200, {}) }
+    if (path === '/__expire') { state.token = `access-${++state.serial}`; return send(200, {}) }
+
+    if (path.startsWith('/v1/') || path.startsWith('/v2/')) {
+      state.calls.push(`${req.method} ${path}`)
+      const failing = state.fail[`${req.method} ${path}`]
+      if (failing) return send(failing, { success: failing, message: 'The engine refused this' })
+      if (path === '/v1/users/login') return body.password === state.password && body.username === state.user.username
+        ? send(200, { success: 200, data: { token: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 }, user: state.user } })
+        : send(400, { success: 10013, message: 'User does not exist or password is invalid' })
+      if (path === '/v1/users/refresh') return body.refresh_token === state.refresh
+        ? send(200, { success: 200, data: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 } })
+        : send(401, { message: 'invalid' })
+      if (path === '/v1/users/avatar' && req.method === 'GET') return send(404, {})
+      if (path === '/v1/users/image') return createReadStream(join(dist, 'walls/mist.jpg')).pipe(res)
+      if (path !== '/v1/users/status' && (req.headers.authorization ?? url.searchParams.get('token')) !== state.token) return send(401, { message: 'unauthorized' })
+      return send(...route(req.method, path, url.searchParams, body))
+    }
+
+    if (path === '/' ) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<title>CasaOS</title>The old interface') }
+    const file = join(dist, normalize(path.replace(/^\/next\/?/, '')) || '.')
+    const target = file.startsWith(dist) && existsSync(file) && statSync(file).isFile() ? file : join(dist, 'index.html')
+    if (!path.startsWith('/next') || (extname(path) && target.endsWith('index.html') && !path.endsWith('.html'))) return send(404, 'Not found')
+    res.writeHead(200, { 'Content-Type': TYPES[extname(target)] ?? 'application/octet-stream' })
+    createReadStream(target).pipe(res)
+  })
+})
+const io = socketio(server, { path: '/v2/message_bus/socket.io/' })
+setInterval(() => {
+  const u = utilization()
+  io.emit('casaos:system:utilization', { Properties: { sys_cpu: JSON.stringify(u.cpu), sys_mem: JSON.stringify(u.mem), sys_net: JSON.stringify(u.net), sys_disk: JSON.stringify(u.sys_disk), sys_usb: JSON.stringify(u.sys_usb) } })
+}, 1000)
+server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Fake engine on http://127.0.0.1:${port}/next/`))
