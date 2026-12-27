@@ -18,7 +18,6 @@ async function login(page: any, password: string) {
 
 test('the server terminal asks who you are, explains a refusal, then works', async ({ page }) => {
   await openServer(page)
-  await expect(dialog(page)).toContainText('system log')
   await login(page, 'wrong')
   await expect(dialog(page).getByRole('alert')).toContainText('check if the username')
   await login(page, 'pa$s w&rd+1')
@@ -26,7 +25,9 @@ test('the server terminal asks who you are, explains a refusal, then works', asy
   await page.keyboard.type('hello'); await page.keyboard.press('Enter')
   await expect(screen(page)).toContainText('ran: hello')
   const { terminals } = await engine(page), url = new URL(terminals[0].url, 'http://x')
-  expect(url.searchParams.get('password')).toBe('pa$s w&rd+1')
+  // The password must never be part of an address, which logs and proxies may keep.
+  expect(url.searchParams.get('ticket')).toBe('ticket-1')
+  expect(terminals[0].url).not.toContain('rd%2B1')
   expect(Number(url.searchParams.get('cols'))).toBeGreaterThan(60)
 })
 
@@ -100,10 +101,10 @@ test('logs stay plain text, follow new lines, and stop following when scrolled u
 test('server logs show, download, and say when they cannot be read', async ({ page }) => {
   await openServer(page)
   await dialog(page).getByRole('tab', { name: 'Logs' }).click()
-  await expect(dialog(page).getByRole('log')).toContainText('2026-12-26T19:40:44 CasaOS main service is listening')
+  await expect(dialog(page).getByRole('log')).toContainText('2026-12-26T19:40:44 HomeOS is ready')
   const file = page.waitForEvent('download')
   await dialog(page).getByRole('button', { name: 'Download' }).click()
-  expect((await file).suggestedFilename()).toBe('casaos-logs.zip')
+  expect((await file).suggestedFilename()).toBe('homeos-logs.txt')
   await post(page, '/__state', { fail: { 'GET /v1/sys/logs': 500 } })
   await expect(dialog(page).getByRole('alert')).toContainText('keeps trying', { timeout: 9000 })
 })

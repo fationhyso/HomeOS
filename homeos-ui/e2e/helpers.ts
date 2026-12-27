@@ -5,7 +5,7 @@ export const post = (page: Page, path: string, data: unknown = {}) => page.reque
 export const engine = async (page: Page) => (await page.request.get('/__state')).json()
 
 export async function signIn(page: Page) {
-  await page.goto('/next/')
+  await page.goto('/')
   await page.getByLabel('Username').fill('sam')
   await page.getByLabel('Password').fill('secret123')
   await page.getByRole('button', { name: 'Login' }).click()

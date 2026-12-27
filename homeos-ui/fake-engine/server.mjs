@@ -1,11 +1,10 @@
-// A stand-in for the CasaOS engine, for development and tests only.
-// It answers in the same formats as CasaOS and serves the built interface at /next/.
+// A stand-in for the HomeOS engine, for development and tests only.
+// It answers in the same formats and serves the built interface.
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import socketio from 'socket.io'
-import WebSocket from 'ws'
+import { WebSocketServer } from 'ws'
 
 const port = Number(process.env.PORT ?? 8099)
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -23,13 +22,16 @@ const storeYaml = (id) => `name: ${id}\nservices:\n  ${id}:\n    image: ${id}:1\
 // As the engine writes it: dollar signs doubled, main part not first.
 const appYaml = (a) => `name: ${a.name}\nservices:\n  a-helper:\n    image: helper:1\n  ${a.name}:\n    image: ${a.image}\n    environment:\n      PASS: a$$b\n    healthcheck:\n      test: [CMD, "true"]\n    network_mode: bridge\n    ports:\n      - mode: ingress\n        target: 80\n        published: "${a.port}"\n        protocol: tcp\nx-casaos:\n  main: ${a.name}\n  port_map: "${a.port}"\n  scheme: http\n  title:\n    en_us: ${a.title.en_us}\n  tips:\n    before_install:\n      en_us: Sign in as **admin**.\n`
 
+const events = new WebSocketServer({ noServer: true, clientTracking: true })
+const io = { emit: (name, { Properties: properties }) => { for (const ws of events.clients) ws.send(JSON.stringify({ name, properties })) } }
+
 let state
 function reset() {
   state = {
-    token: 'access-1', refresh: 'refresh-1', serial: 1, calls: [], fail: {},
+    initialized: true, tree: { '/DATA': null, '/DATA/AppData': null, '/DATA/Media': null, '/DATA/Media/film 10.mkv': 'x', '/DATA/Media/film 2.mkv': 'x', '/DATA/note.txt': 'hello', '/DATA/.hidden': 'x', '/DATA/sun.png': 'x', '/etc': null, '/etc/hosts': 'x' }, features: { apps: true, files: true, storage: true, usb: true, updates: true }, token: 'access-1', refresh: 'refresh-1', serial: 1, calls: [], fail: {},
     user: { id: 1, username: 'sam', role: 'admin', nickname: '', avatar: '' }, password: 'secret123',
     custom: {
-      system: { lang: 'en_us', search_engine: 'https://duckduckgo.com/?q=', search_switch: true, recommend_switch: true, shortcuts_switch: true, widgets_switch: true, existing_apps_switch: true, rss_switch: false },
+      system: { lang: 'en_us', search_engine: 'https://duckduckgo.com/?q=', search_switch: true, shortcuts_switch: true, widgets_switch: true, existing_apps_switch: true, rss_switch: false },
       app_order: { data: ['jellyfin', 'immich', 'App Store', 'Files'] },
       link: [{ name: 'Router', hostname: 'http://10.0.0.1', icon: '', app_type: 'LinkApp', status: 'running' }],
     },
@@ -38,6 +40,10 @@ function reset() {
       scheme: 'http', hostname: '', port: String(9000 + i), index: '/', image: t.toLowerCase() + ':1', store_app_id: t.toLowerCase(), is_uncontrolled: false,
     })).concat([{ name: 'oldapp', app_type: 'v1app', title: { en_us: 'Old app' }, icon: '', status: 'running', scheme: 'http', hostname: '', port: '9100', index: '/', image: 'old:1' }]),
     usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [], installs: [], installed: [], taken: [], terminals: [], extraLog: '',
+    casaos: { found: false }, erased: null,
+    drives: [{ id: 'd1', path: '/dev/mmcblk0', name: 'Card', size: 6e10, usb: false, system: true, format: 'The server runs from this drive.', parts: [{ path: '/dev/mmcblk0p2', name: 'rootfs', type: 'ext4', size: 6e10, used: 3e10, mount: '/', can: '' }] }, { id: 'd2', path: '/dev/sda', name: 'Fast Stick', size: 1e12, usb: true, system: false, format: '', parts: [{ path: '/dev/sda1', name: 'Photos', type: 'ext4', size: 1e12, used: null, mount: '', can: 'connect' }] }],
+    alerts: [], rules: { cpu: { on: true, limit: 90, minutes: 10 }, mem: { on: true, limit: 90, minutes: 10 }, disk: { on: true, limit: 90, minutes: 1 }, temp: { on: true, limit: 80, minutes: 5 }, offline: { on: true, limit: 0, minutes: 3 }, send: '' },
+    devices: [], controllers: [], hereName: 'home', far: { calls: [], custom: {} },
     sources: [{ id: 0, url: 'https://casaos.app/store/main.zip' }],
   }
 }
@@ -58,7 +64,29 @@ function utilization() {
 const ok = (data) => [200, { success: 200, message: 'ok', data }]
 const stats = (total, system, usage) => ({ cpu_stats: { cpu_usage: { total_usage: total }, system_cpu_usage: system }, memory_stats: { usage, stats: { inactive_file: 1e6 } } })
 
+const NAS = 'b'.repeat(16)
+function history(range) {
+  const [span, bucket] = { '1h': [3600, 60], '12h': [43200, 300], '24h': [86400, 600], '1w': [604800, 3600], '30d': [2592000, 21600] }[range], to = now(), from = to - span
+  const points = Array.from({ length: Math.floor(span / bucket) }, (_, i) => ({ t: from + i * bucket, cpu: 30 + 25 * Math.sin(i / 5), mem: 50, disk: 62, temp: 48, up: 3e4, down: 9e5 })).filter((_, i) => i < 20 || i > 29)
+  return { from, to, bucket, points, apps: [{ name: 'immich', cpu: 4.2, mem: 9e8, cpuTop: 40.5, memTop: 1.1e9 }, { name: 'jellyfin', cpu: 1, mem: 4e8, cpuTop: 3, memTop: 5e8 }] }
+}
+function weather() {
+  const w = state.custom.weather
+  if (!w) return { place: null }
+  const f = (c) => (w.unit === 'f' ? c * 1.8 + 32 : c)
+  return { ...w, now: { temp: f(12.4), code: 2, day: true }, days: [2, 61, 0, 3, 95, 71].map((code, i) => ({ date: new Date(Date.UTC(2026, 11, 27 + i)).toISOString().slice(0, 10), code, max: f(15 + i), min: f(6), rain: i * 10 })) }
+}
+function moveTree(from, to, keep) {
+  for (const p of Object.keys(state.tree)) if (p === from || p.startsWith(`${from}/`)) { if (to) state.tree[to + p.slice(from.length)] = state.tree[p]; if (!keep) delete state.tree[p] }
+}
 function route(method, path, query, body) {
+  const device = path.match(/^\/v1\/devices\/(controllers\/)?(\w+)$/)
+  if (device && device[2] !== 'code') {
+    if (method === 'DELETE') { const list = device[1] ? 'controllers' : 'devices'; state[list] = state[list].filter((d) => d.id !== device[2]) }
+    else if (device[2] === 'self') state.hereName = body.name
+    else state.devices.find((d) => d.id === device[2]).name = body.name
+    return ok('')
+  }
   const inStore = path.match(/^\/v2\/app_management\/apps\/([\w-]+)\/compose$/)
   if (inStore) return query.accept === 'application/yaml' ? [200, storeYaml(inStore[1])] : ok({ compose: { services: { [inStore[1]]: { deploy: { resources: { reservations: { memory: '67108864' } } } } } } })
   const source = path.match(/^\/v2\/app_management\/appstore\/(\d+)$/)
@@ -81,7 +109,7 @@ function route(method, path, query, body) {
       if (used.length) return [400, { message: 'there are ports in use', data: { ports_in_use: { TCP: used, UDP: [] } } }]
       state.saved = { name: app.name, yaml: body }; return ok('')
     }
-    if (query.accept === 'application/yaml') return [200, state.saved?.name === app.name ? state.saved.yaml.replaceAll('$', '$$$$') : appYaml(app)]
+    if (query.accept === 'application/yaml') return [200, state.saved?.name === app.name ? state.saved.yaml : appYaml(app)]
     if (method === 'DELETE') { state.apps = state.apps.filter((a) => a !== app); state.deletedData = query.get('delete_config_folder'); return ok('') }
     return ok({ status: app.status, store_info: { scheme: 'http', hostname: '', port_map: app.port, index: '/', tips: { before_install: { en_us: 'Sign in as **admin**.' }, custom: '' } }, compose: { name: app.name, services: { [app.name]: { image: app.image } } } })
   }
@@ -100,7 +128,37 @@ function route(method, path, query, body) {
   }
   switch (`${method} ${path}`) {
     case 'GET /v1/container/networks': return ok([{ driver: 'bridge', id: '1', name: 'bridge' }, { driver: 'host', id: '2', name: 'host' }, { driver: 'bridge', id: '3', name: 'lan' }])
-    case 'GET /v1/folder': return ok({ content: query.get('path') === '/DATA' ? ['AppData', 'Media'].map((n) => ({ name: n, path: `/DATA/${n}`, is_dir: true })).concat([{ name: 'note.txt', path: '/DATA/note.txt', is_dir: false }]) : [] })
+    case 'GET /v1/folder': {
+      const at = query.get('path'), up = at === '/' ? '' : at
+      if (at !== '/' && state.tree[at] !== null) return [404, { message: 'This folder cannot be read.' }]
+      const content = Object.keys(state.tree).filter((p) => p.startsWith(`${up}/`) && !p.slice(up.length + 1).includes('/')).map((p) => ({ name: p.split('/').pop(), path: p, is_dir: state.tree[p] === null, size: state.tree[p]?.length ?? 0, modified: 1.7e12, link: false }))
+      return ok({ path: at, content, more: false, writable: at.startsWith('/DATA') })
+    }
+    case 'GET /v1/weather': return ok(weather())
+    case 'GET /v1/weather/places': return ok(/ath/i.test(query.get('name')) ? [{ name: 'Athens', area: 'Attica, Greece', lat: 38, lon: 23.7 }] : [])
+    case 'PUT /v1/weather': if (body.place) state.custom.weather = body; else delete state.custom.weather; return ok(weather())
+    case 'GET /v1/casaos': return ok(state.casaos)
+    case 'POST /v1/casaos': state.custom.app_order = { data: state.casaos.order }; return ok(['app order'])
+    case 'GET /v1/storage': return ok(state.drives)
+    case 'POST /v1/storage/connect': case 'POST /v1/storage/disconnect': {
+      const on = path.endsWith('/connect'), d = state.drives[1], p = d.parts[0]
+      Object.assign(p, on ? { mount: '/mnt/Photos', used: 5e11, can: 'disconnect' } : { mount: '', used: null, can: 'connect' }); d.format = on ? 'Disconnect it first.' : ''
+      return ok(on ? { mount: '/mnt/Photos' } : '')
+    }
+    case 'POST /v1/storage/format':
+      if (body.typed !== 'Fast Stick') return [400, { message: 'The name you typed is not the name of this drive.' }]
+      state.erased = body; setTimeout(() => io.emit('homeos:storage', { Properties: { mount: `/mnt/${body.name}` } }), 200); return ok('')
+    case 'GET /v1/files/places': return ok([{ name: 'Data', path: '/DATA' }, { name: 'Whole server', path: '/' }])
+    case 'GET /v1/files/text': return ok(state.tree[query.get('path')])
+    case 'POST /v1/files/ticket': return ok({ ticket: 'f'.repeat(64), view: body.path.endsWith('.png') ? 'image/png' : '', size: 1 })
+    case 'POST /v1/files/folder': if (`${body.path}/${body.name}` in state.tree) return [409, { message: `${body.name} already exists there.` }]; state.tree[`${body.path}/${body.name}`] = null; return ok('')
+    case 'POST /v1/files/rename': moveTree(body.path, body.path.replace(/[^/]+$/, body.name)); return ok('')
+    case 'POST /v1/files/move': case 'POST /v1/files/copy': case 'POST /v1/files/delete': {
+      const what = path.split('/').pop()
+      setTimeout(() => { for (const p of body.paths) { if (what === 'delete') moveTree(p); else moveTree(p, `${body.to}/${p.split('/').pop()}`, what === 'copy') } io.emit('homeos:files', { Properties: { what } }) }, 100)
+      return ok('')
+    }
+    case 'PUT /v1/files/upload': if (query.get('path') in state.tree && query.get('replace') !== 'true') return [409, { message: 'It already exists there.' }]; state.tree[query.get('path')] = String(body); return ok('')
     case 'GET /v2/app_management/apps': {
       const some = query.get('recommend') === 'true' ? ['frigate', 'filler-2'] : query.get('author_type') === 'community' ? ['frigate'] : Object.keys(STORE)
       return [200, { data: { list: Object.fromEntries(some.map((id) => [id, STORE[id]])), installed: state.installed } }]
@@ -118,7 +176,19 @@ function route(method, path, query, body) {
       if (used.length) return [400, { message: 'there are ports in use', data: { ports_in_use: { TCP: used, UDP: [] } } }]
       state.installs.push(body); return ok('')
     }
-    case 'GET /v1/users/status': return ok({ initialized: true, key: '' })
+    case 'GET /v1/users/status': return ok({ initialized: state.initialized })
+    case 'GET /v1/devices': return ok({ self: { name: state.hereName }, devices: state.devices, controllers: state.controllers })
+    case 'POST /v1/devices/code': return ok({ code: 'homeos-CODE', until: Date.now() + 600_000 })
+    case 'POST /v1/devices':
+      if (body.code !== 'homeos-NAS') return [400, { message: 'That is not a complete pairing code. Copy it again from the other device.' }]
+      state.devices.push({ id: NAS, name: 'nas', host: '10.0.0.9', online: true, refused: false, lastSeen: Date.now(), version: '0.2.0' }); return ok({ id: NAS })
+    case 'GET /v1/icons': return ok(['gitea', 'grafana', 'grafana-loki', 'immich'])
+    case 'GET /v1/monitoring/history': return ok(history(query.get('range')))
+    case 'GET /v1/monitoring/alerts': return ok({ alerts: state.alerts, rules: state.rules })
+    case 'PUT /v1/monitoring/rules': state.rules = body; return ok(body)
+    case 'POST /v1/monitoring/test': return ok('')
+    case 'GET /v1/features': return ok(state.features)
+    case 'POST /v1/users/logout': return ok('')
     case 'GET /v1/users/current': return ok(state.user)
     case 'PUT /v1/users/current': Object.assign(state.user, body); return ok(state.user)
     case 'PUT /v1/users/current/password':
@@ -131,8 +201,8 @@ function route(method, path, query, body) {
     case 'GET /v1/sys/hardware': return ok({ drive_model: 'Test board', arch: 'amd64' })
     case 'GET /v1/sys/version': return ok({ current_version: '0.4.15', need_update: Boolean(state.update), version: { change_log: '- Faster *everything*' } })
     case 'PUT /v1/sys/state/restart': case 'PUT /v1/sys/state/off': return ok('The operation will be completed shortly.')
-    case 'GET /v1/sys/logs': return ok('2026-12-26T19:40:44 CasaOS main service is listening\n')
-    case 'POST /v1/sys/ssh-login': return body.password === 'pa$s w&rd+1' ? ok(null) : [400, { success: 400, message: 'Fail', data: 'Please check if the username and port are correct, and make sure that ssh server is installed.' }]
+    case 'GET /v1/sys/logs': return ok('2026-12-26T19:40:44 HomeOS is ready\n')
+    case 'POST /v1/sys/ssh-login': return body.password === 'pa$s w&rd+1' ? ok({ ticket: 'ticket-1' }) : [400, { success: 400, message: 'Fail', data: 'Please check if the username and port are correct, and make sure that ssh server is installed.' }]
     case 'GET /v1/gateway/port': return ok(state.port)
     case 'PUT /v1/gateway/port': return ok('')
     case 'GET /v1/usb/usb-auto-mount': return ok(state.usbAuto)
@@ -148,7 +218,6 @@ function route(method, path, query, body) {
 
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x'), path = url.pathname
-  if (path.startsWith('/v2/message_bus/socket.io/')) return
   const chunks = []
   req.on('data', (c) => chunks.push(c)).on('end', () => {
     const text = Buffer.concat(chunks).toString()
@@ -159,10 +228,21 @@ const server = createServer((req, res) => {
     if (path === '/__reset') { reset(); return send(200, {}) }
     if (path === '/__state') { if (req.method === 'POST') Object.assign(state, body); return send(200, state) }
     if (path === '/__emit') { io.emit(body.name, { Name: body.name, Properties: body.properties }); return send(200, {}) }
-    if (path === '/__drop') { for (const s of Object.values(io.sockets.connected)) s.conn.close(); return send(200, {}) }
+    if (path === '/__drop') { for (const ws of events.clients) ws.terminate(); return send(200, {}) }
     if (path === '/__cut') { for (const ws of shells.clients) ws.terminate(); return send(200, {}) }
     if (path === '/__expire') { state.token = `access-${++state.serial}`; return send(200, {}) }
 
+    if (path.startsWith('/v1/files/get/')) { const save = url.searchParams.get('save') === '1'; res.writeHead(200, save ? { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="note.txt"' } : { 'Content-Type': 'image/svg+xml' }); return res.end(save ? 'hello' : decodeURIComponent(ICON.slice(ICON.indexOf(',') + 1))) }
+    if (path.startsWith('/v1/icons/')) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(decodeURIComponent(ICON.slice(ICON.indexOf(',') + 1))) }
+    const far = path.match(/^\/v1\/d\/\w+(\/.*)$/)
+    if (far) {
+      state.far.calls.push(`${req.method} ${far[1]}`)
+      if (req.headers.authorization !== state.token) return send(401, { message: 'unauthorized' })
+      const key = far[1].match(/^\/v1\/users\/current\/custom\/(\w+)$/)?.[1]
+      if (key) { if (req.method === 'POST') state.far.custom[key] = body; return send(...ok(state.far.custom[key] ?? '')) }
+      if (far[1] === '/v2/app_management/web/appgrid') return send(200, { data: [{ ...state.apps[1], name: 'nasfiles', title: { en_us: 'Nas Files' }, icon: '/v1/icons/gitea' }] })
+      return send(...route(req.method, far[1], url.searchParams, body))
+    }
     if (path.startsWith('/v1/') || path.startsWith('/v2/')) {
       state.calls.push(`${req.method} ${path}`)
       const failing = state.fail[`${req.method} ${path}`]
@@ -170,30 +250,33 @@ const server = createServer((req, res) => {
       if (path === '/v1/users/login') return body.password === state.password && body.username === state.user.username
         ? send(200, { success: 200, data: { token: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 }, user: state.user } })
         : send(400, { success: 10013, message: 'User does not exist or password is invalid' })
+      if (path === '/v1/users/register') {
+        if (body.code !== 'GOODCODE') return send(403, { success: 403, message: 'That setup code is not right.' })
+        state.initialized = true; state.user.username = body.username; state.password = body.password
+        return send(200, { success: 200, data: { token: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 }, user: state.user } })
+      }
       if (path === '/v1/users/refresh') return body.refresh_token === state.refresh
         ? send(200, { success: 200, data: { access_token: state.token, refresh_token: state.refresh, expires_at: now() + 10800 } })
         : send(401, { message: 'invalid' })
       if (path === '/v1/users/avatar' && req.method === 'GET') return send(404, {})
-      // CasaOS breaks off this answer when the request has no content type.
-      if (path === '/v2/casaos/health/logs') { if (!req.headers['content-type']) return send(502, ''); res.writeHead(200, { 'Content-Type': 'application/octet-stream' }); return res.end('PK') }
       if (path === '/v1/users/image') return createReadStream(join(dist, 'walls/mist.jpg')).pipe(res)
       if (path !== '/v1/users/status' && (req.headers.authorization ?? url.searchParams.get('token')) !== state.token) return send(401, { message: 'unauthorized' })
       url.searchParams.accept = req.headers.accept
       return send(...route(req.method, path, url.searchParams, body))
     }
 
-    if (path === '/' ) { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<title>CasaOS</title>The old interface') }
-    const file = join(dist, normalize(path.replace(/^\/next\/?/, '')) || '.')
+    const file = join(dist, normalize(path))
     const target = file.startsWith(dist) && existsSync(file) && statSync(file).isFile() ? file : join(dist, 'index.html')
-    if (!path.startsWith('/next') || (extname(path) && target.endsWith('index.html') && !path.endsWith('.html'))) return send(404, 'Not found')
+    if (extname(path) && target.endsWith('index.html') && !path.endsWith('.html')) return send(404, 'Not found')
     res.writeHead(200, { 'Content-Type': TYPES[extname(target)] ?? 'application/octet-stream' })
     createReadStream(target).pipe(res)
   })
 })
 // Terminals: sizes come with the address, `exit` leaves the connection open, as in CasaOS.
-const shells = new WebSocket.Server({ noServer: true })
+const shells = new WebSocketServer({ noServer: true })
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url, 'http://x')
+  if (/^(\/v1\/d\/\w+)?\/v1\/events$/.test(url.pathname) && url.searchParams.get('token') === state.token) return events.handleUpgrade(req, socket, head, () => {})
   if (!/^\/v1\/(container\/[\w-]+\/terminal|sys\/wsssh)$/.test(url.pathname)) return
   if (url.searchParams.get('token') !== state.token) { socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n'); return }
   shells.handleUpgrade(req, socket, head, (ws) => {
@@ -214,9 +297,8 @@ server.on('upgrade', (req, socket, head) => {
     })
   })
 })
-const io = socketio(server, { path: '/v2/message_bus/socket.io/' })
 setInterval(() => {
   const u = utilization()
-  io.emit('casaos:system:utilization', { Properties: { sys_cpu: JSON.stringify(u.cpu), sys_mem: JSON.stringify(u.mem), sys_net: JSON.stringify(u.net), sys_disk: JSON.stringify(u.sys_disk), sys_usb: JSON.stringify(u.sys_usb) } })
+  io.emit('casaos:system:utilization', { Properties: { sys_cpu: u.cpu, sys_mem: u.mem, sys_net: u.net, sys_disk: u.sys_disk, sys_usb: u.sys_usb } })
 }, 1000)
-server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Fake engine on http://127.0.0.1:${port}/next/`))
+server.listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Fake engine on http://127.0.0.1:${port}/`))

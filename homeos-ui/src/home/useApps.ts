@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { accessToken } from '../api/client'
+import { shownDevice } from '../api/device'
 import { api, changeCustom, listen, loadCustom, onReconnect } from '../api/engine'
 import { language, t, useLanguage } from '../i18n'
 import { moveApp, readGrid, repeatMove, readLinks, sortApps, type App } from './apps'
@@ -7,6 +9,9 @@ import { toast } from '../ui/toast'
 import { cannotSave } from './settings'
 
 export interface SavedLink { name: string; hostname: string; icon: string; app_type: string; status: string }
+/** App pictures are kept by this HomeOS, also for apps on another device. It may have to fetch them first. */
+export const appPicture = (icon: string) => (icon.startsWith('/v1/icons/') && shownDevice().id ? `${icon}?token=${encodeURIComponent(pictureToken ??= accessToken() ?? '')}` : icon)
+let pictureToken: string | undefined
 const REFRESH = ['app:install-end', 'app:uninstall-end', 'app:update-end', 'app:apply-changes-end', 'app:install-error']
 
 const list = <T,>(value: unknown): T[] => (Array.isArray(value) ? value : [])
@@ -48,7 +53,7 @@ export function useApps() {
     return () => { clearInterval(timer); stops.forEach((stop) => stop()) }
   }, [reload])
 
-  const { current, legacy } = useMemo(() => readGrid(raw ?? [], language()), [raw, lang])
+  const { current, legacy } = useMemo(() => readGrid((raw ?? []).map((a) => ({ ...a, icon: appPicture(String(a.icon ?? '')) })), language()), [raw, lang])
   const apps = useMemo(() => sortApps([...current, ...readLinks(links)], order), [current, links, order])
   names.current = apps.map((a) => a.name)
 

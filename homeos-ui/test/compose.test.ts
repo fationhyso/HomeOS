@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { parse } from 'yaml'
-import { blankApp, fromEngine, followPort, importCompose, problems, readForm, splitImage, toInstall, writeForm, type AppForm } from '../src/settings/compose'
+import { blankApp, followPort, importCompose, problems, readForm, splitImage, writeForm, type AppForm } from '../src/settings/compose'
 
 const YAML = `name: gamma
 services:
@@ -47,10 +47,10 @@ x-casaos:
     tips:
         custom: hello
 `
-const edit = (yaml: string, change: (f: AppForm) => void, installing = false) => {
+const edit = (yaml: string, change: (f: AppForm) => void) => {
   const before = readForm(yaml, 'en_us'), after = structuredClone(before)
   change(after)
-  return writeForm(yaml, before, after, installing)
+  return writeForm(yaml, before, after)
 }
 
 test('reads an installed app, main part first', () => {
@@ -66,7 +66,7 @@ test('reads an installed app, main part first', () => {
 })
 
 test('saving without changes gives back exactly the same file', () => {
-  expect(writeForm(YAML, readForm(YAML, 'en_us'), readForm(YAML, 'en_us'), false)).toBe(YAML)
+  expect(writeForm(YAML, readForm(YAML, 'en_us'), readForm(YAML, 'en_us'))).toBe(YAML)
 })
 
 test('one change leaves everything else alone, including parts the form does not show', () => {
@@ -100,13 +100,13 @@ test('network, memory, name and switches', () => {
   expect(host.network_mode).toBe('host'); expect(host.networks).toBeUndefined()
 })
 
-test('a dollar sign in a password survives reading and saving', () => {
-  // The engine doubles dollar signs when it is read, but takes what is saved as it is.
-  expect(fromEngine('PASS: pa$$1')).toBe('PASS: pa$1')
-  // A new install reads them twice, so real dollar signs are doubled for it; its own variables are left alone.
-  const yaml = edit(blankApp(), (f) => { f.services[0]!.env = [{ key: 'P', value: 'pa$word$1' }, { key: 'T', value: '$TZ' }, { key: 'D', value: '/x/$AppID' }] }, true)
+test('a dollar sign in a password is shown and saved as typed', () => {
+  const yaml = edit(blankApp(), (f) => { f.services[0]!.env = [{ key: 'P', value: 'pa$word$1' }, { key: 'T', value: '$TZ' }, { key: 'D', value: '/x/$AppID' }] })
   expect(parse(yaml).services.app.environment).toEqual({ P: 'pa$$word$$1', T: '$TZ', D: '/x/$AppID' })
-  expect(toInstall('P: pa$$w')).toBe('P: pa$$$$w')
+  expect(readForm(yaml, 'en_us').services[0]!.env.map((e) => e.value)).toEqual(['pa$word$1', '$TZ', '/x/$AppID'])
+  // Saving again, with a change to the same row, never makes the signs grow.
+  const again = edit(yaml, (f) => { f.services[0]!.env[0]!.value += '!' })
+  expect(parse(again).services.app.environment.P).toBe('pa$$word$$1!')
 })
 
 test('splits images with registries, ports and digests', () => {

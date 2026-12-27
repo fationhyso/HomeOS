@@ -6,7 +6,6 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body?: unknown) { super(message) }
 }
 
-/** The same storage keys as the CasaOS interface, so both share one sign-in. */
 const KEYS = ['access_token', 'refresh_token', 'expires_at'] as const
 
 export function saveTokens(tokens: Tokens) {
@@ -55,7 +54,7 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
     throw failure(response, body)
   }
 
-  async function send(method: string, url: string, data?: unknown, headers: Record<string, string> = {}, take = read): Promise<any> {
+  async function send(method: string, url: string, data?: unknown, headers: Record<string, string> = {}): Promise<any> {
     const attempt = (token: string | null) => {
       const all = new Headers(headers)
       if (token) all.set('Authorization', token)
@@ -73,36 +72,30 @@ export function createClient({ fetcher = (url, init) => fetch(url, init), onSign
       }
       response = await attempt(accessToken())
     }
-    const body = await (response.ok ? take : read)(response)
+    const body = await read(response)
     // Some CasaOS services report a failed change inside a successful answer.
     const refused = method !== 'GET' && typeof body?.success === 'number' && body.success !== 200
     if (!response.ok || refused) throw failure(response, body)
     return body
   }
 
+  async function enter(url: string, form: object) {
+    const response = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+    const body = await read(response)
+    if (!response.ok || body?.success !== 200) throw failure(response, body)
+    saveTokens(body.data.token)
+    return body.data.user
+  }
+
   return {
     get: (url: string, headers?: Record<string, string>) => send('GET', url, undefined, headers),
-    /** A file. CasaOS fails on some of these when the request has no content type. */
-    file: (url: string): Promise<Blob> => send('GET', url, undefined, { 'Content-Type': 'application/json' }, (r) => r.blob()),
     post: (url: string, data?: unknown, headers?: Record<string, string>) => send('POST', url, data, headers),
     put: (url: string, data?: unknown, headers?: Record<string, string>) => send('PUT', url, data, headers),
     patch: (url: string, data?: unknown) => send('PATCH', url, data),
     delete: (url: string, data?: unknown) => send('DELETE', url, data),
-    async signIn(username: string, password: string) {
-      const response = await fetcher('/v1/users/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      const body = await read(response)
-      if (!response.ok || body?.success !== 200) throw failure(response, body)
-      saveTokens(body.data.token)
-      // The original interface drops a sign-in that has no user or version beside it.
-      localStorage.setItem('user', JSON.stringify(body.data.user))
-      const version = await send('GET', '/v1/sys/version').then((r) => r?.data?.current_version, () => undefined)
-      localStorage.setItem('version', String(version ?? '0'))
-      return body.data.user
-    },
+    signIn: (username: string, password: string) => enter('/v1/users/login', { username, password }),
+    /** Creates the one account of a new HomeOS and signs in with it. */
+    setUp: (code: string, username: string, password: string) => enter('/v1/users/register', { code, username, password }),
     signOut: signedOut,
   }
 }

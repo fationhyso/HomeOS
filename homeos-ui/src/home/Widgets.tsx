@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { changeCustom, keepTrying, listen, loadCustom, read } from '../api/engine'
 import { t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
 import { NetworkHistory, appUsage, cpuPower, readUtilization, type Cpu, type Disk, type Memory, type Network, type UsageRow, type UsbDisk } from './stats'
 import { cannotSave } from './settings'
+import { appPicture } from './useApps'
 import { formatClock } from './clock'
 
 export const WIDGETS = [{ name: 'clock', title: 'Clock' }, { name: 'cpu', title: 'System Status' }, { name: 'disks', title: 'Storage Status' }, { name: 'network', title: 'Network Status' }]
@@ -71,12 +72,12 @@ export function size(bytes: number) {
 const speed = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB/s` : `${Math.round(bytes / 1024)} KB/s`)
 const Bar = ({ value }: { value: number }) => <div className={value > 90 ? 'bar high' : 'bar'}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, value / 100))})` }} /></div>
 
-export function Clock() {
+export function Clock({ beside }: { beside?: ReactNode }) {
   const [now, setNow] = useState(() => new Date()), [twelve, setTwelve] = useState(() => localStorage.getItem('homeos_clock') === '12')
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(timer) }, [])
   return (
     <div className="clock">
-      <button data-testid="clock" title="Switch between 12 and 24 hours" onClick={() => { localStorage.setItem('homeos_clock', twelve ? '24' : '12'); setTwelve(!twelve) }}>{formatClock(now, twelve)}</button>
+      <div className="clock-row"><button data-testid="clock" title="Switch between 12 and 24 hours" onClick={() => { localStorage.setItem('homeos_clock', twelve ? '24' : '12'); setTwelve(!twelve) }}>{formatClock(now, twelve)}</button>{beside}</div>
       <div>{new Intl.DateTimeFormat(document.documentElement.lang || 'en', { weekday: 'long', day: 'numeric', month: 'long' }).format(now)}</div>
     </div>
   )
@@ -98,13 +99,13 @@ export function StatusWidget({ live, onUsage }: { live: Live; onUsage: (from: El
   )
 }
 
-export function StorageWidget({ live, onUsb, onStorage }: { live: Live; onUsb: (from: Element) => void; onStorage: () => void }) {
+export function StorageWidget({ live, onUsb, onDrives }: { live: Live; onUsb: (from: Element) => void; onDrives?: (from: Element) => void }) {
   const { disk, usb } = live, used = disk?.size ? Math.round(100 - (disk.avail / disk.size) * 100) : 0
   return (
     <section className="widget glass" data-testid="widget-storage" aria-label={t('Storage')}>
       <div className="widget-head"><h2>{t('Storage')}</h2><span>
         {usb.length > 0 && <button className="round" aria-label="USB drives" onClick={(e) => onUsb(e.currentTarget)}><Icon name="usb" /></button>}
-        <button className="round" aria-label={t('Storage Manager')} onClick={onStorage}><Icon name="gear" /></button></span></div>
+        {onDrives && <button className="round" aria-label="Drives" onClick={(e) => onDrives(e.currentTarget)}><Icon name="drive" /></button>}</span></div>
       {disk && <><div className="disk"><img src={`${import.meta.env.BASE_URL}icons/storage.svg`} alt="" /><div>
         <span className={disk.health ? 'good' : 'bad'}>{t(disk.health ? 'Healthy' : 'Damage')}</span>
         <small>{t('Used')}: {size(disk.used)}<br />{t('Total')}: {size(disk.size)}</small></div></div><Bar value={used} /></>}
@@ -134,7 +135,7 @@ export function UsagePanel() {
   useEffect(() => {
     let timer = 0, on = true
     const next = async () => {
-      try { const data = await read('/v1/container/usage'); if (on) { setRows(appUsage(data ?? [])); setFailed(false) } } catch { if (on) setFailed(true) }
+      try { const data = await read('/v1/container/usage'); if (on) { setRows(appUsage((data ?? []).map((r: any) => ({ ...r, icon: appPicture(String(r.icon ?? '')) })))); setFailed(false) } } catch { if (on) setFailed(true) }
       if (on) timer = window.setTimeout(next, 1000)
     }
     void next()

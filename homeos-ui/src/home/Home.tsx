@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { compose, container, keepTrying, listen, type Power } from '../api/engine'
 import { language, t, useLanguage } from '../i18n'
+import { useFeatures } from '../api/features'
+import { useShownDevice } from '../api/device'
+import { DevicesPanel, Switcher, useDevices } from './Devices'
+import { Files } from '../files/Files'
+import { StoragePanel } from './Storage'
+import { WeatherButton, WeatherPanel, useWeather } from './Weather'
+import { IconPicker } from './IconPicker'
+import { AlertCards, MonitoringPanel, useAlerts } from './Monitoring'
+import { launchAddress } from './Launch'
 import { Icon } from '../ui/Icon'
 import { Menu, placeFrom, type MenuItem, type MenuPlace } from '../ui/Menu'
 import { AppSettings } from '../settings/AppSettings'
-import { fromEngine } from '../settings/compose'
 import { Tips } from '../settings/Tips'
 import { Store } from '../store/Store'
 import { Console } from '../terminal/Console'
@@ -13,10 +21,9 @@ import { toast } from '../ui/toast'
 import { Window } from '../ui/Window'
 import { AppGrid } from './AppGrid'
 import { appTitle, appUrl, type App } from './apps'
-import { NoticeCards, Recommended, useNotices } from './Cards'
+import { NoticeCards, useNotices } from './Cards'
 import { Dock } from './Dock'
 import { markNew, useNewApps } from './newApps'
-import { News } from './News'
 import { AccountPanel, PowerScreen, SettingsPanel, UsbPanel, WallpaperPanel } from './panels'
 import { searchUrl } from './search'
 import { loadSettings, useSettings } from './settings'
@@ -24,17 +31,13 @@ import { useApps } from './useApps'
 import { loadWallpaper } from './wallpaper'
 import { Clock, NetworkWidget, StatusWidget, StorageWidget, UsagePanel, WidgetSwitches, useLive, useWidgetChoices } from './Widgets'
 
-type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'form'; yaml?: string; app?: App } | { kind: 'console'; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string }
+type Panel = { kind: 'settings' | 'account' | 'wallpaper' | 'usage' | 'usb' } | { kind: 'link'; app?: App } | { kind: 'store'; first?: string } | { kind: 'form'; yaml?: string; app?: App } | { kind: 'console'; app?: App } | { kind: 'uninstall'; app: App } | { kind: 'tips'; app: App; text: string } | { kind: 'devices' | 'monitoring' | 'storage' | 'weather' } | { kind: 'files'; at?: string } | { kind: 'icon'; app: App }
 type Popup = { place: MenuPlace; label: string; items?: MenuItem[]; body?: ReactNode }
 
 const isMac = () => /Mac/.test(navigator.platform)
-/** Parts of CasaOS that HomeOS has not rebuilt yet open in the original interface. */
-const openClassic = () => window.open('/', '_blank')
-const CLASSIC = 'Opens in CasaOS'
-
 export function Home() {
   useLanguage()
-  const settings = useSettings(), live = useLive(), choices = useWidgetChoices(), apps = useApps(), notices = useNotices(), fresh = useNewApps()
+  const settings = useSettings(), live = useLive(), choices = useWidgetChoices(), apps = useApps(), notices = useNotices(), fresh = useNewApps(), features = useFeatures(), devices = useDevices(), alerts = useAlerts(), weather = useWeather(), device = useShownDevice(), host = device.host || location.hostname
   const [panel, setPanel] = useState<Panel>(), [origin, setOrigin] = useState<Element | null>(null)
   const [popup, setPopup] = useState<Popup>(), [busy, setBusy] = useState<ReadonlySet<string>>(new Set()), [power, setPower] = useState<'restart' | 'off'>()
   const search = useRef<HTMLInputElement>(null)
@@ -58,7 +61,7 @@ export function Home() {
     catch (e) { toast(e instanceof Error ? e.message : String(e)) }
     finally { hold(app.name, false) }
   }
-  /** CasaOS answers at once and works on in the background, so stay busy until it says it is done. */
+  /** The engine answers at once and works on in the background, so stay busy until it says it is done. */
   async function finished(app: App, work: Power | 'uninstall', ask: () => Promise<unknown>) {
     if (app.kind !== 'app') return ask()
     let stops: (() => void)[] = []
@@ -75,19 +78,13 @@ export function Home() {
   }
   const setPowerOf = (app: App, state: Power) => finished(app, state, () => (app.kind === 'app' ? compose : container).power(app.name, state))
 
-  /** CasaOS's own page waits until a starting app answers. */
-  function launchPage(app: App) {
-    const detail = { id: app.name, name: app.name, title: { en_us: app.title }, icon: app.icon, app_type: app.kind === 'app' ? 'v2app' : app.kind, status: 'running', scheme: app.scheme || 'http', hostname: app.hostname || location.hostname, port: app.port, index: app.index ?? '', image: app.image }
-    return `/#/launch?appDetailData=${encodeURIComponent(JSON.stringify(detail))}`
-  }
   function openApp(app: App) {
     if (busy.has(app.name)) return
-    if (app.kind === 'container') { toast('This app was not installed by CasaOS. Importing it opens in the classic interface.'); openClassic(); return }
-    const url = appUrl(app, location.hostname), stopped = app.status !== 'running'
+    const url = appUrl(app, host), stopped = app.status !== 'running'
     if (!url && !stopped) { toast(`${app.title} has no web page to open.`); return }
     if (app.kind === 'link') { markNew(app.name, false); window.open(url, '_blank', 'noreferrer'); return }
     if (stopped) void act(app, () => setPowerOf(app, 'start'))
-    if (url) window.open(stopped || fresh.includes(app.name) ? launchPage(app) : url, '_blank', stopped || fresh.includes(app.name) ? 'noopener' : 'noreferrer')
+    if (url) window.open(stopped || fresh.includes(app.name) ? launchAddress({ title: app.title, url }) : url, '_blank', stopped || fresh.includes(app.name) ? 'noopener' : 'noreferrer')
     markNew(app.name, false)
   }
 
@@ -104,7 +101,7 @@ export function Home() {
     try {
       const yaml = await compose.yaml(app.name)
       if (typeof yaml !== 'string') throw new Error(`The settings of ${app.title} could not be read.`)
-      if (turn.current === at) open({ kind: 'form', app, yaml: fromEngine(yaml) }, tileOf(app.name))
+      if (turn.current === at) open({ kind: 'form', app, yaml }, tileOf(app.name))
     } catch (e) { toast((e as Error).message) }
   }
   async function exportCompose(app: App) {
@@ -123,17 +120,18 @@ export function Home() {
     const running = app.status === 'running', v2 = app.kind === 'app', link = app.kind === 'link', waiting = busy.has(app.name)
     const items: (MenuItem | false)[] = [
       { label: t(running ? 'Open' : 'launch-and-open'), onSelect: () => openApp(app) },
-      v2 && { label: t('Tips'), onSelect: () => void showTips(app) },
-      v2 && { label: t('Setting'), disabled: waiting, onSelect: () => void openSettings(app) },
+      v2 && features.apps && !app.uncontrolled && { label: t('Tips'), onSelect: () => void showTips(app) },
+      v2 && features.apps && !app.uncontrolled && { label: t('Setting'), disabled: waiting, onSelect: () => void openSettings(app) },
+      !link && { label: 'Change icon', onSelect: () => open({ kind: 'icon', app }, tileOf(app.name)) },
       link && { label: t('Setting'), onSelect: () => open({ kind: 'link', app }, tileOf(app.name)) },
       v2 && { label: t('Terminal & Logs'), onSelect: () => open({ kind: 'console', app }, tileOf(app.name)) },
-      v2 && !app.uncontrolled && { label: t('Check then update'), disabled: waiting, onSelect: () => void update(app) },
+      v2 && features.apps && !app.uncontrolled && { label: t('Check then update'), disabled: waiting, onSelect: () => void update(app) },
       app.kind === 'v1app' && { label: t('Export as Compose'), onSelect: () => void exportCompose(app) },
       app.kind === 'v1app' && { label: t('Rebuild'), disabled: waiting, onSelect: () => void rebuild(app) },
       !link && running && { label: t('Restart'), disabled: waiting, onSelect: () => void act(app, () => setPowerOf(app, 'restart')) },
       !link && { label: t(running ? 'Stop' : 'Start'), disabled: waiting, onSelect: () => void act(app, () => setPowerOf(app, running ? 'stop' : 'start')) },
       link ? { label: t('Delete'), danger: true, onSelect: () => void act(app, () => apps.saveLinks((links) => links.filter((l) => l.name !== app.name))) }
-        : { label: t('Uninstall'), danger: true, disabled: waiting, onSelect: () => open({ kind: 'uninstall', app }, tileOf(app.name)) },
+        : features.apps && !app.uncontrolled && { label: t('Uninstall'), danger: true, disabled: waiting, onSelect: () => open({ kind: 'uninstall', app }, tileOf(app.name)) },
     ]
     setPopup({ place, label: app.title, items: items.filter((i): i is MenuItem => Boolean(i)) })
   }
@@ -145,51 +143,51 @@ export function Home() {
   }
 
   const shown = (name: string) => !choices.hidden.has(name)
-  const title = !panel ? '' : { console: panel.kind === 'console' && panel.app ? panel.app.title : t('Terminal & Logs'), store: t('App Store'), form: panel.kind === 'form' && panel.app ? panel.app.title : t('Custom Install'), settings: t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips') }[panel.kind]
+  const title = !panel ? '' : { console: panel.kind === 'console' && panel.app ? panel.app.title : t('Terminal & Logs'), store: t('App Store'), form: panel.kind === 'form' && panel.app ? panel.app.title : t('Custom Install'), settings: device.name ? `${t('Settings')}: ${device.name}` : t('Settings'), account: t('Account'), wallpaper: t('Change wallpaper'), usage: t('System Status'), usb: 'USB', link: t(panel.kind === 'link' && panel.app ? 'Set External Link/APP' : 'Add External Link/APP'), uninstall: t('Attention'), tips: t('Tips'), devices: 'Devices', weather: 'Weather', storage: device.name ? `Drives: ${device.name}` : 'Drives', files: device.name ? `${t('Files')}: ${device.name}` : t('Files'), monitoring: device.name ? `Monitoring: ${device.name}` : 'Monitoring', icon: panel.kind === 'icon' ? panel.app.title : '' }[panel.kind]
   const legacyShown = settings.existing_apps_switch && apps.legacy.length > 0
 
   return <>
     <div id="stage" onContextMenu={homeMenu}>
       <main className="home">
-        <div className="device glass"><i />{location.hostname}</div>
-        {shown('clock') && <Clock />}
+        <Switcher list={devices.list} onManage={(from) => open({ kind: 'devices' }, from)} />
+        {shown('clock') && <Clock beside={<WeatherButton state={weather} onOpen={(from) => open({ kind: 'weather' }, from)} />} />}
         {settings.search_switch && <form className="search glass" role="search" onSubmit={(e) => { e.preventDefault(); const text = search.current!.value; if (text.trim()) window.open(searchUrl(settings.search_engine, text), '_blank', 'noreferrer') }}><Icon name="search" /><input ref={search} type="search" placeholder={t('Search...')} aria-label={t('Search...')} /></form>}
         <div className="widgets">
           {shown('cpu') && <StatusWidget live={live} onUsage={(from) => open({ kind: 'usage' }, from)} />}
-          {shown('disks') && <StorageWidget live={live} onUsb={(from) => open({ kind: 'usb' }, from)} onStorage={openClassic} />}
+          {shown('disks') && <StorageWidget live={live} onUsb={(from) => open({ kind: 'usb' }, from)} onDrives={features.storage ? (from) => open({ kind: 'storage' }, from) : undefined} />}
           {shown('network') && <NetworkWidget live={live} />}
         </div>
-        <NoticeCards state={notices} onStorage={openClassic} />
+        <AlertCards state={alerts} onOpen={(from) => open({ kind: 'monitoring' }, from)} />
+        <NoticeCards state={notices} />
         <section>
           <div className="apps-head"><h1>{t('Apps')}</h1><div>
             <button className="round" aria-label={t('Widgets Settings')} onClick={(e) => setPopup({ place: placeFrom(e), label: t('Widgets Settings'), body: 'widgets' })}><Icon name="sliders" /></button>
-            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [{ label: t('App Store'), onSelect: () => open({ kind: 'store' }, from) }, { label: t('Custom Install APP'), onSelect: () => open({ kind: 'form' }, from) }, { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
+            <button className="round" aria-label="Add an app" onClick={(e) => { const from = e.currentTarget; setPopup({ place: placeFrom(e), label: 'Add an app', items: [...(features.apps ? [{ label: t('App Store'), onSelect: () => open({ kind: 'store' }, from) }, { label: t('Custom Install APP'), onSelect: () => open({ kind: 'form' }, from) }] : []), { label: t('Add External Link/APP'), onSelect: () => open({ kind: 'link' }, from) }] }) }}><Icon name="plus" /></button></div></div>
           {apps.failed && <p role="alert" className="notice">The app list is not answering. HomeOS keeps trying.</p>}
-          {!apps.loading && !apps.apps.length && <p className="quiet">No apps yet. Open the App Store to install one.</p>}
+          {!apps.loading && !apps.apps.length && <p className="quiet">{features.apps ? 'No apps yet. Open the App Store to install one.' : 'No Docker apps are on this server yet.'}</p>}
           <AppGrid apps={apps.apps} busy={busy} label={t('Apps')} onOpen={openApp} onMenu={appMenu} onMove={apps.move} onDrop={(name) => void apps.saveOrder(name)} />
         </section>
         {legacyShown && <section><div className="apps-head"><h1>Older apps</h1></div><AppGrid apps={apps.legacy} busy={busy} label="Older apps" onOpen={openApp} onMenu={appMenu} /></section>}
-        {settings.recommend_switch && <Recommended apps={apps.apps} onSyncthing={(app) => (app ? openApp(app) : open({ kind: 'store', first: 'syncthing' }, null))} />}
-        <footer>{settings.rss_switch && <div className="news"><News /></div>}
-          <span>Built on CasaOS, made by IceWhale and its community</span>
-          <nav aria-label="CasaOS community">
-            <a href="https://github.com/IceWhaleTech/CasaOS/issues/new/choose" target="_blank" rel="noreferrer" title={t('Submit a feedback or report an issue')} aria-label={t('Submit a feedback or report an issue')}><Icon name="bug" /></a>
-            <a href="https://discord.gg/knqAbbBbeX" target="_blank" rel="noreferrer" title={t('Join Discord')} aria-label={t('Join Discord')}><Icon name="chat" /></a>
-            <a href="https://github.com/IceWhaleTech/CasaOS" target="_blank" rel="noreferrer" title={t('Visit our Github')} aria-label={t('Visit our Github')}><Icon name="code" /></a>
-            <button title={t('Share CasaOS')} aria-label={t('Share CasaOS')} onClick={() => { void navigator.clipboard?.writeText('https://www.casaos.io').then(() => toast('The CasaOS link is copied.')).catch(() => toast('https://www.casaos.io')); if (!navigator.clipboard) toast('https://www.casaos.io') }}><Icon name="share" /></button>
-          </nav></footer>
       </main>
     </div>
     <Dock label="Dock" items={[
-      { label: t('Files'), icon: <img src={`${import.meta.env.BASE_URL}icons/files.svg`} alt="" />, note: CLASSIC, onOpen: openClassic },
-      { label: t('App Store'), icon: <img src={`${import.meta.env.BASE_URL}icons/appstore.svg`} alt="" />, onOpen: (from) => open({ kind: 'store' }, from) },
+      ...(features.apps ? [{ label: t('App Store'), icon: <img src={`${import.meta.env.BASE_URL}icons/appstore.svg`} alt="" />, onOpen: (from: Element) => open({ kind: 'store' }, from) }] : []),
+      ...(features.files ? [{ label: t('Files'), icon: <img src={`${import.meta.env.BASE_URL}icons/files.svg`} alt="" />, onOpen: (from: Element) => open({ kind: 'files' }, from) }] : []),
+      { label: 'Monitoring', icon: <Icon name="chart" />, onOpen: (from) => open({ kind: 'monitoring' }, from) },
+      { label: 'Devices', icon: <Icon name="devices" />, onOpen: (from) => open({ kind: 'devices' }, from) },
       { label: t('Account'), icon: <Icon name="user" />, onOpen: (from) => open({ kind: 'account' }, from), divider: true },
       { label: t('Settings'), icon: <Icon name="gear" />, onOpen: (from) => open({ kind: 'settings' }, from) },
       { label: t('Terminal & Logs'), icon: <Icon name="terminal" />, onOpen: (from) => open({ kind: 'console' }, from) },
     ]} />
-    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'store' || panel.kind === 'console'} steady={panel.kind === 'console'} mayClose={() => guard.current?.() ?? true} wide={panel.kind === 'form' || panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
-      {panel.kind === 'settings' && <SettingsPanel hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); setPower(kind) }} />}
+    {panel && <Window key={turn.current} title={title} origin={origin} tall={panel.kind === 'files' || panel.kind === 'store' || panel.kind === 'console'} steady={panel.kind === 'console'} mayClose={() => guard.current?.() ?? true} wide={panel.kind === 'monitoring' || panel.kind === 'form' || panel.kind === 'usage' || panel.kind === 'wallpaper'} onClosed={() => setPanel(undefined)}>
+      {panel.kind === 'settings' && <SettingsPanel onMoved={() => { void apps.reload(); void loadWallpaper() }} features={features} hasLegacy={apps.legacy.length > 0} onWallpaper={() => open({ kind: 'wallpaper' }, null)} onPower={(kind) => { setPanel(undefined); if (device.id) toast(`${device.name} is ${kind === 'off' ? 'shutting down' : 'restarting'}.`); else setPower(kind) }} />}
       {panel.kind === 'account' && <AccountPanel />}
+      {panel.kind === 'devices' && <DevicesPanel state={devices} />}
+      {panel.kind === 'monitoring' && <MonitoringPanel apps={apps.apps} />}
+      {panel.kind === 'files' && <Files guard={guard} start={panel.at} />}
+      {panel.kind === 'storage' && <StoragePanel onFiles={(at) => open({ kind: 'files', at }, null)} />}
+      {panel.kind === 'weather' && <WeatherPanel state={weather} />}
+      {panel.kind === 'icon' && <IconPicker app={panel.app} onDone={() => { setPanel(undefined); void apps.reload() }} />}
       {panel.kind === 'form' && <AppSettings yaml={panel.yaml} name={panel.app?.name} guard={guard} />}
       {panel.kind === 'console' && <Console app={panel.app} />}
       {panel.kind === 'store' && <Store notices={notices.notices} first={panel.first} onCustom={(yaml) => open({ kind: 'form', yaml }, null)} onForget={notices.dismiss} onOpen={(id) => {

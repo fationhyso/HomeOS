@@ -67,24 +67,14 @@ test.each([404, 405, 502])('a %i while the engine is still starting does not sig
   expect(localStorage.getItem('refresh_token')).toBe('r1')
 })
 
-test('signing in leaves everything the original interface needs to accept it, and signing out clears it', async () => {
+test.each([['signIn', '/v1/users/login'], ['setUp', '/v1/users/register']] as const)('%s keeps the sign-in, and signing out clears it', async (how, address) => {
   localStorage.clear()
-  const fetcher = vi.fn(async (url: string) => url === '/v1/users/login'
-    ? json(200, { success: 200, data: { token: tokens, user: { id: 1, username: 'sam' } } })
-    : json(200, { success: 200, data: { current_version: '0.4.15' } }))
+  const fetcher = vi.fn(async (url: string) => url === address ? json(200, { success: 200, data: { token: tokens, user: { username: 'sam' } } }) : json(404, {}))
   const client = createClient({ fetcher })
-  await client.signIn('sam', 'x')
-  expect(localStorage.getItem('version')).toBe('0.4.15')
-  expect(JSON.parse(localStorage.getItem('user')!)).toEqual({ id: 1, username: 'sam' })
+  await (how === 'signIn' ? client.signIn('sam', 'x') : client.setUp('code', 'sam', 'x'))
+  expect(localStorage.getItem('refresh_token')).toBe(tokens.refresh_token)
   client.signOut()
-  expect(localStorage.getItem('user')).toBeNull()
-})
-
-test('signing in still works when the version cannot be read', async () => {
-  localStorage.clear()
-  const fetcher = vi.fn(async (url: string) => url === '/v1/users/login' ? json(200, { success: 200, data: { token: tokens, user: {} } }) : json(404, {}))
-  await createClient({ fetcher }).signIn('sam', 'x')
-  expect(localStorage.getItem('version')).not.toBeNull()
+  expect(localStorage.getItem('refresh_token')).toBeNull()
 })
 
 test('signing out while a renewal is on its way stays signed out', async () => {

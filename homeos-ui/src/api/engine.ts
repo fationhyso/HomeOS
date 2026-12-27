@@ -1,5 +1,5 @@
-import io from 'socket.io-client'
 import { accessToken, createClient } from './client'
+import { onDevice } from './device'
 
 let whenSignedOut = () => {}
 export const onSignedOut = (fn: () => void) => { whenSignedOut = fn }
@@ -8,7 +8,7 @@ export const api = createClient({
   fetcher: (url, init) => {
     const headers = new Headers(init?.headers)
     headers.set('Language', localStorage.getItem('lang') ?? 'en_us')
-    return fetch(url, { ...init, headers })
+    return fetch(onDevice(url), { ...init, headers })
   },
   onSignedOut: () => whenSignedOut(),
 })
@@ -65,21 +65,44 @@ export const container = {
 }
 
 type Listener = (properties: Record<string, any>) => void
-let socket: any
+const listeners = new Map<string, Set<Listener>>(), returns = new Set<() => void>()
+let socket: WebSocket | undefined, retry: ReturnType<typeof setTimeout> | undefined, seen = false
+const wanted = () => returns.size > 0 || [...listeners.values()].some((l) => l.size > 0)
 
-/** Live events. The connection retries on its own for as long as the page is open. */
-const connect = () => { socket ??= io({ path: '/v2/message_bus/socket.io/', transports: ['websocket', 'polling'], reconnectionDelayMax: 5000 }) }
+/** Live events. The connection retries on its own for as long as something on the page listens. */
+function connect() {
+  if (socket || retry || !accessToken()) return
+  const mine = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${onDevice('/v1/events')}?token=${encodeURIComponent(accessToken()!)}`)
+  socket = mine
+  mine.onopen = () => { if (seen) returns.forEach((fn) => fn()); seen = true }
+  mine.onmessage = ({ data }) => {
+    const { name, properties } = JSON.parse(String(data))
+    listeners.get(name)?.forEach((fn) => fn(properties ?? {}))
+  }
+  mine.onclose = () => { if (socket === mine) { socket = undefined; again() } }
+}
+/** Any ordinary request first: it renews the sign-in if that is what ended the connection. */
+function again() {
+  if (retry || !wanted()) return
+  retry = setTimeout(() => {
+    void api.get('/v1/users/current').then(() => true, () => false).then((up) => { retry = undefined; if (up && wanted()) connect(); else again() })
+  }, 1000 + Math.random() * 1000)
+}
+function release() {
+  if (wanted()) return
+  clearTimeout(retry); retry = undefined; seen = false
+  const old = socket
+  socket = undefined; old?.close()
+}
 /** Runs when live events return after a gap, during which some were missed. */
 export function onReconnect(fn: () => void) {
-  connect()
-  socket.on('reconnect', fn)
-  return () => { socket.off('reconnect', fn) }
+  returns.add(fn); connect()
+  return () => { returns.delete(fn); release() }
 }
 export function listen(name: string, fn: Listener) {
-  connect()
-  const handler = (event: any) => fn(event?.Properties ?? event?.properties ?? {})
-  socket.on(name, handler)
-  return () => { socket.off(name, handler) }
+  const set = listeners.get(name) ?? new Set<Listener>()
+  listeners.set(name, set.add(fn)); connect()
+  return () => { set.delete(fn); release() }
 }
 
 export const avatarUrl = () => `/v1/users/avatar?token=${encodeURIComponent(accessToken() ?? '')}`

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, loadCustom, saveCustom } from '../api/engine'
+import { pictureOnDevice } from '../api/device'
 import { t } from '../i18n'
 import { toast } from '../ui/toast'
 import { accentFromPixels } from './accent'
@@ -20,11 +21,11 @@ function set(next: Wallpaper) { current = next; listeners.forEach((l) => l()) }
 export const useWallpaper = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => current)
 
 /** CasaOS marks uploaded pictures with SERVER_URL in place of the address. */
-export const wallpaperUrl = (path: string) => path.replace('SERVER_URL', '')
+export const wallpaperUrl = (path: string) => pictureOnDevice(path.replace('SERVER_URL', ''))
 
 export async function loadWallpaper() {
   const saved = await loadCustom('wallpaper')
-  if (saved?.path) set({ path: saved.path, from: saved.from })
+  set(saved?.path ? { path: saved.path, from: saved.from } : DEFAULT)
 }
 export async function chooseWallpaper(next: Wallpaper) {
   const before = current
