@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { deflateRawSync } from 'node:zlib'
 import { managedItem } from '../src/apps.ts'
 import { Catalogue, readShelf } from '../src/catalogue.ts'
-import { Installed, goodName, isNewer, listening, readPlan, withNewerImages } from '../src/compose.ts'
+import { Installed, goodName, isNewer, listening, readPlan, tooWide, withNewerImages } from '../src/compose.ts'
 import { Files } from '../src/files.ts'
 import { readZip } from '../src/zip.ts'
 
@@ -61,10 +61,19 @@ test('names that could leave their folder are refused', () => {
 test('plans the ports, images and folders of an app', () => {
   const service = (over: object) => ({ services: { web: { image: 'a:1', ...over } } })
   assert.deepEqual(readPlan(service({ ports: [{ published: '80', target: 80, protocol: 'tcp' }, { published: '90-92', protocol: 'udp' }, { target: 5 }], volumes: [{ type: 'bind', source: '/DATA/x' }, { type: 'volume', source: 'v' }] }), '/data/apps/a'),
-    { images: ['a:1'], ports: [{ port: 80, protocol: 'tcp' }, ...[90, 91, 92].map((port) => ({ port, protocol: 'udp' }))], folders: ['/DATA/x'] })
+    { images: ['a:1'], ports: [{ port: 80, protocol: 'tcp' }, ...[90, 91, 92].map((port) => ({ port, protocol: 'udp' }))], folders: ['/DATA/x'], writes: ['/DATA/x'] })
   assert.throws(() => readPlan(service({ build: '.' }), '/d'), /ready-made/)
   assert.throws(() => readPlan(service({ volumes: [{ type: 'bind', source: '/data/apps/a/conf' }] }), '/data/apps/a'), /"conf"/)
   assert.throws(() => readPlan({}, '/d'), /no services/)
+})
+test('knows which folders an app may change', () => {
+  const plan = readPlan({ services: { web: { image: 'a:1', volumes: [{ type: 'bind', source: '/home/me/', read_only: true }, { type: 'bind', source: '/home/me/app/' }] } }, volumes: { v: { driver_opts: { type: 'none', o: 'bind', device: '/home/me' } }, plain: {} } }, '/d')
+  assert.deepEqual([plan.folders, plan.writes], [['/home/me', '/home/me/app'], ['/home/me/app', '/home/me']])
+})
+test('an app never gets a whole home folder, drive or system folder', () => {
+  const drives = new Set(['/', '/home/me/NAS', '/mnt/disk', '/run/lock'])
+  for (const f of ['/', '/home', '/home/me', '/home/me/NAS', '/mnt', '/mnt/disk', '/DATA', '/DATA/AppData', '/etc', '/var', '/var/lib/docker']) assert.ok(tooWide(f, drives), f)
+  for (const f of ['/home/me/nextcloud', '/home/me/NAS/nextcloud', '/mnt/disk/films', '/DATA/Media', '/DATA/AppData/app', '/var/run/docker.sock', '/run/lock', '/dev', '/etc/localtime']) assert.ok(!tooWide(f, drives), f)
 })
 test('finds the ports the server listens on', () => {
   const table = 'sl local rem st\n 0: 00000000:0050 00000000:0000 0A 0\n 1: 0100007F:1F90 0100007F:0001 01 0\n'

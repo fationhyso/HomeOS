@@ -32,11 +32,20 @@ function composeTool(name: string, file: string, args: string[], timeout = 600_0
 }
 
 export interface Taken { port: number; protocol: string }
-interface Plan { images: string[]; ports: Taken[]; folders: string[] }
+/** `writes` are the folders the app may change. The others it can only read. */
+interface Plan { images: string[]; ports: Taken[]; folders: string[]; writes: string[] }
+
+// Folders that hold much more than one app's files. Some apps empty the folder they are given when they start.
+const SHARED = new Set(['/DATA/AppData', '/usr/local', '/var/lib', '/var/lib/docker'])
+/** True for a whole home folder, a whole drive, or a part of the system. */
+export function tooWide(folder: string, drives: Set<string>) {
+  if (/^\/(dev|proc|sys|run)(\/|$)/.test(folder)) return false // devices and sockets, not files somebody keeps
+  return /^\/[^/]*$/.test(folder) || /^\/home\/[^/]+$/.test(folder) || SHARED.has(folder) || drives.has(folder)
+}
 
 /** What a file would do, from Compose's own reading of it. */
 export function readPlan(config: any, dir: string): Plan {
-  const plan: Plan = { images: [], ports: [], folders: [] }
+  const plan: Plan = { images: [], ports: [], folders: [], writes: [] }
   for (const [key, s] of Object.entries<any>(config?.services ?? {})) {
     if (!s.image || s.build) throw new Refused(`"${key}" has to use a ready-made image. HomeOS does not build images.`)
     plan.images.push(s.image)
@@ -48,7 +57,13 @@ export function readPlan(config: any, dir: string): Plan {
       // Compose reads "./data" as a folder next to the file, which exists only inside HomeOS.
       if (resolve(v.source) === dir || resolve(v.source).startsWith(`${dir}/`)) throw new Refused(`"${key}" uses the folder "${v.source.slice(dir.length + 1) || '.'}". Give its full address on the server, such as /DATA/AppData/…`)
       plan.folders.push(resolve(v.source))
+      if (!v.read_only) plan.writes.push(resolve(v.source))
     }
+  }
+  // A named volume can be a folder of the server too.
+  for (const v of Object.values<any>(config?.volumes ?? {})) {
+    const { device, o } = v?.driver_opts ?? {}
+    if (typeof device === 'string' && device.startsWith('/') && /(^|,)r?bind(,|$)/.test(String(o ?? ''))) plan.writes.push(resolve(device))
   }
   if (!plan.images.length) throw new Refused('The file has no services.')
   plan.images = [...new Set(plan.images)]
@@ -159,6 +174,16 @@ export class Installed {
     const taken = await portsTaken(plan.ports, name), of = (k: string) => [...new Set(taken.filter((p) => p.protocol === k).map((p) => String(p.port)))]
     if (taken.length) throw Object.assign(new Refused(`Already in use: port ${[...new Set(taken.map((p) => p.port))].join(', ')}`), { data: { ports_in_use: { TCP: of('tcp'), UDP: of('udp') } } })
   }
+  /** An app may not change a folder that holds more than its own files. Folders it already had are left as they are. */
+  private async guard(name: string, plan: Plan, had: string[] = []) {
+    let drives = new Set<string>()
+    try { drives = new Set(readFileSync(join(HOST_PROC, '1/mountinfo'), 'utf8').split('\n').map((l) => (l.split(' ')[4] ?? '').replace(/\\(\d{3})/g, (_, n) => String.fromCharCode(parseInt(n, 8)))).filter(Boolean)) } catch { /* no such table */ }
+    for (const wanted of plan.writes) {
+      if (had.includes(wanted)) continue
+      const folder = await this.files.real(wanted)
+      if (tooWide(folder, drives)) throw new Refused(`${name} may not use all of ${wanted}, because it could delete everything in there. Choose a folder just for this app, such as ${join(wanted, name)}`)
+    }
+  }
   /** App folders under /DATA are made ahead, owned by the first user. Elsewhere a missing folder may be a drive that is not plugged in. */
   private async makeFolders(folders: string[]) {
     for (const wanted of folders) if (wanted.startsWith('/DATA/')) {
@@ -185,6 +210,7 @@ export class Installed {
     if (!goodName(name) || name === 'homeos') throw new Refused('The app needs a name of small letters, digits and dashes.')
     if (this.has(name) || await taken(name)) throw new Refused(`There already is an app called ${name}.`, 409)
     const plan = await this.plan(name, yaml)
+    await this.guard(name, plan)
     await this.free(name, plan)
     return { name, run: async (onProgress: (percent: number) => void) => {
       try {
@@ -209,9 +235,10 @@ export class Installed {
     }
   }
   async apply(name: string, yaml: string) {
-    this.yaml(name)
+    const old = this.yaml(name)
     if (parseDocument(yaml).get('name') !== name) throw new Refused('The name of an app cannot be changed.')
     const plan = await this.plan(name, yaml)
+    await this.guard(name, plan, (await this.plan(name, old).catch(() => undefined))?.writes)
     await this.free(name, plan)
     return (onProgress: (percent: number) => void) => this.change(name, yaml, plan, onProgress, true)
   }
