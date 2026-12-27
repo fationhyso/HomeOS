@@ -6,12 +6,12 @@ import { SEARCH_ENGINES } from './search'
 
 /** The same names CasaOS uses, so both interfaces share one set of choices. */
 export interface SystemSettings {
-  lang: string; search_engine: string; search_switch: boolean; recommend_switch: boolean
+  lang: string; search_engine: string; search_switch: boolean
   existing_apps_switch: boolean; rss_switch: boolean; shortcuts_switch: boolean; widgets_switch: boolean
 }
 /** What the engine holds, and the choices still being saved. The screen shows both together. */
 let stored: SystemSettings = {
-  lang: localStorage.getItem('lang') ?? 'en_us', search_engine: SEARCH_ENGINES[0].url, search_switch: true, recommend_switch: true,
+  lang: localStorage.getItem('lang') ?? 'en_us', search_engine: SEARCH_ENGINES[0].url, search_switch: true,
   existing_apps_switch: true, rss_switch: false, shortcuts_switch: true, widgets_switch: true,
 }
 let pending: Partial<SystemSettings> = {}, settings = stored

@@ -1,0 +1,23 @@
+# HomeOS: its own page and its own engine. Start or update it with: docker compose up -d --build
+name: homeos
+services:
+  homeos:
+    build: .
+    image: homeos:local
+    container_name: homeos
+    restart: unless-stopped
+    # IPv4 only: over IPv6 Docker hides who is asking, and HomeOS answers only home networks and Tailscale.
+    # The second port is where paired HomeOS devices connect. It only opens for devices that hold the right key.
+    ports: ["0.0.0.0:${HOMEOS_PORT:-8180}:80", "0.0.0.0:${LINK_PORT:-8181}:${LINK_PORT:-8181}"]
+    labels: { homeos.self: "true" }
+    environment: { HOST_PROC: /hostproc, HOST_ROOT: /host, HOST_ADDRESS: host.docker.internal, LINK_PORT: "${LINK_PORT:-8181}" }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - data:/data
+      - /proc:/hostproc:ro
+      # The server's own files, for app folders and Files. Drives plugged in later show up too.
+      - { type: bind, source: /, target: /host, bind: { propagation: rslave } }
+      # Lets HomeOS manage your apps. This is as powerful as an administrator account.
+      - /var/run/docker.sock:/var/run/docker.sock
+volumes:
+  data:

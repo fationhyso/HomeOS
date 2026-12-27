@@ -18,7 +18,7 @@ test('changes one setting of an app and leaves the rest of its file alone', asyn
   const { yaml } = await saved(page), out = parse(yaml)
   expect(out['x-casaos'].title.custom).toBe('Photos')
   expect(out.services.immich.healthcheck).toEqual({ test: ['CMD', 'true'] })
-  expect(out.services.immich.environment.PASS).toBe('a$b')
+  expect(out.services.immich.environment.PASS).toBe('a$$b') // exactly as it was in the file
 })
 
 test('a taken port is marked on its row', async ({ page }) => {

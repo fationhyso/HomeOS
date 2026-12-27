@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, avatarUrl, read } from '../api/engine'
+import { useShownDevice } from '../api/device'
+import type { Features } from '../api/features'
 import { LANGUAGES, closest, t } from '../i18n'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
@@ -21,29 +23,6 @@ export function PowerScreen({ kind }: { kind: 'restart' | 'off' }) {
     return () => clearTimeout(timer)
   }, [kind])
   return <div className="power" role="alertdialog" aria-label={t(kind === 'off' ? 'Now shutting down' : 'Restarting now')}><h1>{t(kind === 'off' ? 'Now shutting down' : 'Restarting now')}</h1><p>{t(kind === 'off' ? 'Please wait for about 30 seconds before cutting off the power.' : 'Please wait for about 90 seconds.')}</p></div>
-}
-
-function Port() {
-  const [port, setPort] = useState(''), [draft, setDraft] = useState<string>(), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  useEffect(() => { void read('/v1/gateway/port').then((p) => setPort(String(p ?? ''))).catch(() => {}) }, [])
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    const value = Number(draft)
-    if (!Number.isInteger(value) || value < 80 || value > 65535) { setError(t('Port range is 80-65535')); return }
-    setBusy(true); setError('')
-    try {
-      await api.put('/v1/gateway/port', { port: String(value) })
-      const next = `${location.protocol}//${location.hostname}:${value}`
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => setTimeout(r, 1000))
-        try { await fetch(`${next}/v1/gateway/port`, { mode: 'no-cors' }); location.assign(next + location.pathname); return } catch { /* not up yet */ }
-      }
-      setError(`The server did not answer on port ${value}.`)
-    } catch (x) { setError(reason(x)) }
-    setBusy(false)
-  }
-  if (draft === undefined) return <div className="setting"><span>{t('WebUI Port')}</span><button className="value" onClick={() => setDraft(port)}>{port || t('Change')}</button></div>
-  return <form className="inline" onSubmit={save}><label className="field">{t('WebUI Port')}<input inputMode="numeric" value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} /></label>{error && <p role="alert" className="error">{error}</p>}<div className="actions"><button type="button" className="pill quiet-pill" onClick={() => { setDraft(undefined); setError('') }}>{t('Cancel')}</button><button className="pill" disabled={busy}>{t('Save')}</button></div></form>
 }
 
 function Update() {
@@ -72,13 +51,33 @@ function Update() {
   </>
 }
 
-export function SettingsPanel({ hasLegacy, onWallpaper, onPower }: { hasLegacy: boolean; onWallpaper: () => void; onPower: (kind: 'restart' | 'off') => void }) {
+/** Shown while CasaOS is on the same server and still holds something to copy. */
+function MoveOver({ onMoved }: { onMoved: () => void }) {
+  const [seen, setSeen] = useState<{ found: boolean; wallpaper?: string; order?: string[]; links?: unknown[]; apps?: string[] }>(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false)
+  useEffect(() => { void read('/v1/casaos').then(setSeen).catch(() => {}) }, [])
+  const what = seen?.found ? [seen.wallpaper && 'your wallpaper', seen.order?.length && 'the order of your apps', seen.links?.length && 'your links', seen.apps?.length && `control of ${seen.apps.join(', ')}`].filter(Boolean) as string[] : []
+  if (!what.length) return null
+  async function bring() {
+    setBusy(true)
+    try { const done = (await api.post('/v1/casaos', {})).data as string[]; toast(done.length ? `Copied from CasaOS: ${done.join(', ')}.` : 'There was nothing to copy.'); setOpen(false); onMoved() } catch (e) { toast(reason(e)) } finally { setBusy(false) }
+  }
+  return <><div className="setting"><span>Copy from CasaOS</span><button className="value" aria-expanded={open} onClick={() => setOpen(!open)}>Look</button></div>
+    {open && <div className="inline"><p>This copies {new Intl.ListFormat('en').format(what)}. It replaces what you chose here. CasaOS stays as it is.</p><div className="actions"><button className="value" onClick={() => setOpen(false)}>{t('Cancel')}</button><button className="pill" disabled={busy} onClick={() => void bring()}>Copy</button></div></div>}</>
+}
+
+const About = () => <details className="about"><summary>About HomeOS</summary><p>HomeOS uses translations and icons from CasaOS, by IceWhale and its community (Apache 2.0).</p>
+  <nav aria-label="HomeOS project">
+    <a className="value" href="https://github.com/fationhyso/HomeOS/issues" target="_blank" rel="noreferrer"><Icon name="bug" /> Report a problem</a>
+    <a className="value" href="https://github.com/fationhyso/HomeOS" target="_blank" rel="noreferrer"><Icon name="code" /> Code</a>
+  </nav></details>
+
+export function SettingsPanel({ features, hasLegacy, onWallpaper, onPower, onMoved }: { onMoved: () => void; features: Features; hasLegacy: boolean; onWallpaper: () => void; onPower: (kind: 'restart' | 'off') => void }) {
   const s = useSettings()
-  const [usb, setUsb] = useState(false), [board, setBoard] = useState(''), [askNews, setAskNews] = useState(false), [sure, setSure] = useState<'restart' | 'off'>()
+  const [usb, setUsb] = useState(false), [board, setBoard] = useState(''), [sure, setSure] = useState<'restart' | 'off'>()
   useEffect(() => {
-    void read('/v1/usb/usb-auto-mount').then((v) => setUsb(v === 'True')).catch(() => {})
+    if (features.usb) void read('/v1/usb/usb-auto-mount').then((v) => setUsb(v === 'True')).catch(() => {})
     void read('/v1/sys/hardware').then((h) => setBoard(h?.drive_model ?? '')).catch(() => {})
-  }, [])
+  }, [features.usb])
   async function autoMount(on: boolean) {
     setUsb(on)
     try { await api.put('/v1/usb/usb-auto-mount', { state: on ? 'on' : 'off' }) } catch { setUsb(!on); cannotSave(t('Automount USB Drive')) }
@@ -87,20 +86,19 @@ export function SettingsPanel({ hasLegacy, onWallpaper, onPower }: { hasLegacy: 
     if (sure !== kind) { setSure(kind); return }
     try { await api.put(`/v1/sys/state/${kind}`); onPower(kind) } catch (e) { setSure(undefined); toast(reason(e)) }
   }
+  const device = useShownDevice(), ask = `${t('Are you sure?')}${device.id ? ` (${device.name})` : ''}`
   const pi = board.toLowerCase().includes('raspberry')
   return <>
     <Switch label={t('Show Search Bar')} checked={s.search_switch} onChange={(on) => void changeSetting('search_switch', on, 'Show Search Bar')} />
     {s.search_switch && <label className="setting"><span>{t('Search Engine')}</span><select value={s.search_engine} onChange={(e) => void changeSetting('search_engine', e.target.value, 'Search Engine')}>{SEARCH_ENGINES.map((e) => <option key={e.name} value={e.url}>{e.name}</option>)}</select></label>}
     <label className="setting"><span>{t('Language')}</span><select value={closest(s.lang) ?? 'en_us'} onChange={(e) => void changeSetting('lang', e.target.value, 'Language')}>{LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
-    <Port />
     <div className="setting"><span>{t('Wallpaper')}</span><button className="value" onClick={onWallpaper}>{t('Change')}</button></div>
     {hasLegacy && <Switch label={t('Show other Docker container app(s)')} checked={s.existing_apps_switch} onChange={(on) => void changeSetting('existing_apps_switch', on, 'Show other Docker container app(s)')} />}
-    <Switch label={t('Show news feed from CasaOS Blog')} checked={s.rss_switch} onChange={(on) => { if (on) setAskNews(true); else void changeSetting('rss_switch', false, 'Show news feed from CasaOS Blog') }} />
-    {askNews && <div className="inline"><p>{t('CasaOS dashboard will get the the latest news feed of https://blog.casaos.io via Internet, which might leave your visit records to the site. Do you accept?')}</p><div className="actions"><button className="pill quiet-pill" onClick={() => setAskNews(false)}>{t('Cancel')}</button><button className="pill" onClick={() => { setAskNews(false); void changeSetting('rss_switch', true, 'Show news feed from CasaOS Blog') }}>{t('Accept')}</button></div></div>}
-    <Switch label={t('Show Recommended Apps')} checked={s.recommend_switch} onChange={(on) => void changeSetting('recommend_switch', on, 'Show Recommended Apps')} />
-    <Switch label={t('Automount USB Drive')} checked={usb} onChange={(on) => void autoMount(on)} note={pi ? t('Enabling this function may cause boot failures when the Raspberry Pi device is booted from USB') : undefined} />
-    <Update />
-    <div className="actions even"><button className="value" onClick={() => void power('restart')}>{t(sure === 'restart' ? 'Are you sure?' : 'Restart')}</button><button className="value danger" onClick={() => void power('off')}>{t(sure === 'off' ? 'Are you sure?' : 'Shutdown')}</button></div>
+    {features.usb && <Switch label={t('Automount USB Drive')} checked={usb} onChange={(on) => void autoMount(on)} note={pi ? t('Enabling this function may cause boot failures when the Raspberry Pi device is booted from USB') : undefined} />}
+    {features.updates && <Update />}
+    <MoveOver onMoved={onMoved} />
+    <div className="actions even"><button className="value" onClick={() => void power('restart')}>{sure === 'restart' ? ask : t('Restart')}</button><button className="value danger" onClick={() => void power('off')}>{sure === 'off' ? ask : t('Shutdown')}</button></div>
+    <About />
   </>
 }
 
@@ -154,11 +152,11 @@ export function AccountPanel() {
   if (view instanceof File) return <AvatarEditor file={view} onDone={() => { back(); setNoPicture(false); setStamp(Date.now()) }} />
   const buttons = <>{error && <p role="alert" className="error">{t(error)}</p>}<div className="actions"><button type="button" className="pill quiet-pill" onClick={back}>{t('Cancel')}</button><button className="pill">{t('Save')}</button></div></>
   if (view === 'name') return <form onSubmit={submit}><label className="field">{t('Username')}<input name="username" required autoFocus defaultValue={user?.username} /></label>{buttons}</form>
-  if (view === 'password') return <form onSubmit={submit}><label className="field">{t('Original password')}<input name="old" type="password" required autoFocus autoComplete="current-password" /></label><label className="field">{t('New password')}<input name="password" type="password" minLength={6} required autoComplete="new-password" /></label><label className="field">{t('Confirm Password')}<input name="again" type="password" required autoComplete="new-password" /></label>{buttons}</form>
+  if (view === 'password') return <form onSubmit={submit}><label className="field">{t('Original password')}<input name="old" type="password" required autoFocus autoComplete="current-password" /></label><label className="field">{t('New password')}<input name="password" type="password" minLength={8} required autoComplete="new-password" /></label><label className="field">{t('Confirm Password')}<input name="again" type="password" required autoComplete="new-password" /></label>{buttons}</form>
   return <>
     <div className="who">{noPicture ? <span className="avatar"><Icon name="user" /></span> : <img className="avatar" src={`${avatarUrl()}&v=${stamp}`} alt="" onError={() => setNoPicture(true)} />}<h3>{user?.username}</h3></div>
     {error && <p role="alert" className="error">{error}</p>}
-    <div className="stack"><button className="value" onClick={() => setView('name')}>{t('Change name')}</button><button className="value" onClick={() => setView('password')}>{t('Change Password')}</button><button className="value" onClick={() => file.current!.click()}>{t('Change Avatar')}</button><button className="value danger" onClick={() => api.signOut()}>{t('Logout')}</button></div>
+    <div className="stack"><button className="value" onClick={() => setView('name')}>{t('Change name')}</button><button className="value" onClick={() => setView('password')}>{t('Change Password')}</button><button className="value" onClick={() => file.current!.click()}>{t('Change Avatar')}</button><button className="value danger" onClick={() => { void api.post('/v1/users/logout').catch(() => {}); api.signOut() }}>{t('Logout')}</button></div>
     <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/gif" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setView(f) }} />
   </>
 }

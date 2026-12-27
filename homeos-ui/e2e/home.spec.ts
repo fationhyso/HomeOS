@@ -1,6 +1,6 @@
 import { appNames, engine, expect, post, signIn, test } from './helpers'
 
-test('signs in with the shared CasaOS keys, stays signed in, and signs out @phone', async ({ page }) => {
+test('signs in stays signed in, and signs out @phone', async ({ page }) => {
   await signIn(page)
   expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBe('access-1')
   await page.reload()
@@ -9,10 +9,11 @@ test('signs in with the shared CasaOS keys, stays signed in, and signs out @phon
   await page.getByRole('button', { name: 'Logout' }).click()
   await expect(page.getByLabel('Username')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('access_token'))).toBeNull()
+  await expect.poll(async () => (await engine(page)).calls).toContain('POST /v1/users/logout')
 })
 
 test('a wrong password explains itself and keeps the name typed', async ({ page }) => {
-  await page.goto('/next/')
+  await page.goto('/')
   await page.getByLabel('Username').fill('sam')
   await page.getByLabel('Password').fill('wrong')
   await page.getByRole('button', { name: 'Login' }).click()
@@ -168,12 +169,9 @@ test('a failed setting goes back to its old value with a message', async ({ page
   await expect(toggle).toBeChecked()
 })
 
-test('restart asks twice, and the news feed asks before it turns on', async ({ page }) => {
+test('restart asks twice', async ({ page }) => {
   await signIn(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('switch', { name: /news feed/ }).click()
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  expect((await engine(page)).custom.system.rss_switch).toBe(false)
   await page.getByRole('button', { name: 'Restart' }).click()
   expect((await engine(page)).calls).not.toContain('PUT /v1/sys/state/restart')
   await page.getByRole('button', { name: 'Are you sure?' }).click()
@@ -208,11 +206,11 @@ test('no apps, and more than sixty with long names and missing icons, both keep 
   await expect(page.getByText('No apps yet')).toBeVisible()
 })
 
-test('apps come before recommendations, so they are not hidden under the dock', async ({ page }) => {
+test('the first apps are not hidden under the dock, and nothing is advertised', async ({ page }) => {
   await signIn(page)
-  const app = (await page.getByTestId('app').first().boundingBox())!, card = (await page.getByRole('heading', { name: 'Sync your data' }).boundingBox())!, dock = (await page.getByRole('navigation', { name: 'Dock' }).boundingBox())!
-  expect(app.y).toBeLessThan(card.y)
+  const app = (await page.getByTestId('app').first().boundingBox())!, dock = (await page.getByRole('navigation', { name: 'Dock' }).boundingBox())!
   expect(app.y + app.height).toBeLessThan(dock.y)
+  await expect(page.getByText(/syncthing/i)).toHaveCount(0)
 })
 
 test('changing the language changes the words, is saved, and survives a reload', async ({ page }) => {
@@ -284,8 +282,8 @@ test('choices that could not be read at first are never overwritten with default
   await post(page, '/__state', { fail: {} })
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('switch', { name: 'Show recommended apps' }).click()
-  await expect.poll(async () => (await engine(page)).custom.system.recommend_switch).toBe(false)
+  await page.getByRole('switch', { name: 'Show search bar' }).click()
+  await expect.poll(async () => (await engine(page)).custom.system.search_switch).toBe(false)
   expect((await engine(page)).custom.system.search_engine).toBe('https://www.bing.com/search?q=')
   await page.keyboard.press('Escape')
 

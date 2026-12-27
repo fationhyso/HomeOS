@@ -6,7 +6,7 @@ import { portsInUse } from '../store/store'
 import { Icon } from '../ui/Icon'
 import { saveFile } from '../ui/save'
 import { CloseWindow } from '../ui/Window'
-import { blankApp, followPort, iconFor, importCompose, nameNewApp, problems, readForm, toInstall, writeForm, type AppForm, type PathRow, type ServiceForm } from './compose'
+import { blankApp, followPort, importCompose, nameNewApp, problems, readForm, writeForm, type AppForm, type PathRow, type ServiceForm } from './compose'
 import { FolderPicker } from './FolderPicker'
 
 const FALLBACK = `${import.meta.env.BASE_URL}icons/default.svg`
@@ -51,7 +51,7 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
     if (where && !Object.keys(found).some((k) => k.startsWith(`${tab}.`) || !k.includes('.'))) setTab(where)
     setTimeout(() => { const bad = body.current?.querySelector<HTMLElement>('[aria-invalid=true]'); bad?.closest('details')?.setAttribute('open', ''); bad?.focus() })
   }
-  const result = () => { const next = writeForm(yaml, before, form, installing); return installing ? nameNewApp(next, form.title.trim()) : next }
+  const result = () => { const next = writeForm(yaml, before, form); return installing ? nameNewApp(next, form.title.trim()) : next }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -59,7 +59,7 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
     if (Object.keys(found).length) { show(found); return }
     setBusy(true); setFailure('')
     try {
-      if (name) await compose.apply(name, result()); else await compose.install(toInstall(result()), true)
+      if (name) await compose.apply(name, result()); else await compose.install(result(), true)
       guard.current = undefined
       close()
     } catch (x) {
@@ -87,8 +87,7 @@ export function AppSettings({ yaml: given, name, guard }: { yaml?: string; name?
         {form.services.length > 1 && <div className="chips" role="group" aria-label="Parts of this app">{form.services.map((s) => <button type="button" key={s.key} aria-pressed={s.key === service.key} onClick={() => setTab(s.key)}>{s.key}</button>)}</div>}
 
         <div className="pair wide-left">
-          {field(`${service.key}.image`, t('Docker Image'), (p) => <input {...p} value={service.image} readOnly={!installing} autoCapitalize="none" spellCheck={false} onChange={(e) => setService({ image: e.target.value.trim() })}
-            onBlur={() => { if (installing && main && service.image && !form.icon) set({ icon: iconFor(service.image) }) }} />)}
+          {field(`${service.key}.image`, t('Docker Image'), (p) => <input {...p} value={service.image} readOnly={!installing} autoCapitalize="none" spellCheck={false} onChange={(e) => setService({ image: e.target.value.trim() })} />)}
           <label className="field">{t('Tag')}<input value={service.tag} placeholder="latest" spellCheck={false} onChange={(e) => setService({ tag: e.target.value.trim() })} /></label>
         </div>
         {name && <Stable app={form.name} service={service} onUse={(tag) => setService({ tag })} />}

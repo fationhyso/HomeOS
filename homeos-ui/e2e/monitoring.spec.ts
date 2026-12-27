@@ -1,0 +1,53 @@
+import { engine, expect, post, signIn, test } from './helpers'
+
+const openIt = async (page: any) => { await signIn(page); await page.getByRole('button', { name: 'Monitoring', exact: true }).click() }
+
+test('charts show each measure, read out values, and leave gaps @phone', async ({ page }) => {
+  await openIt(page)
+  const cpu = page.getByRole('figure', { name: 'CPU' })
+  await expect(page.getByRole('figure')).toHaveCount(5)
+  await expect(cpu.locator('path.stroke')).toHaveCount(2)
+  await cpu.locator('.plot').focus(); await page.keyboard.press('ArrowLeft')
+  await expect(cpu.locator('.tip')).toContainText('%')
+  await expect(cpu).toContainText('Alert at 90%')
+  await page.getByRole('button', { name: '30 days' }).click()
+  await expect(page.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: /as a table/ }).click()
+  await expect(page.getByRole('region', { name: 'Readings' }).getByRole('row').nth(5)).toContainText('48°C')
+  expect(await page.locator('.window-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+})
+test('alert limits are changed and saved', async ({ page }) => {
+  await openIt(page)
+  await page.getByRole('button', { name: 'Change alerts' }).click()
+  await page.getByLabel('CPU above (%)').fill('75')
+  await page.getByRole('switch', { name: 'Temperature above', exact: true }).click()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => { const { rules } = await engine(page); return [rules.cpu.limit, rules.temp.on] }).toEqual([75, false])
+})
+test('a new alert appears on the home screen and leads to monitoring', async ({ page }) => {
+  await signIn(page)
+  await post(page, '/__state', { alerts: [{ id: 1, kind: 'disk', text: 'Storage use is at 95% (limit 90%)', began: Date.now() / 1000 - 600, ended: null }] })
+  await post(page, '/__emit', { name: 'homeos:alert', properties: {} })
+  await expect(page.getByRole('alert', { name: 'Alert' })).toContainText('Storage use is at 95%')
+  await page.getByRole('button', { name: 'Open monitoring' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Still going on')
+})
+test('each drive shows its health, speed and space @phone', async ({ page }) => {
+  await openIt(page)
+  const drives = page.getByRole('region', { name: 'Drives', exact: true }), disk = drives.getByRole('group', { name: 'WD Red Plus' }), card = drives.getByRole('group', { name: 'SD card' })
+  await expect(card).toContainText('Health unknown'); await expect(disk).toContainText('Wearing out'); await expect(drives.getByRole('figure')).toHaveCount(0)
+  await disk.getByRole('button').first().click()
+  await expect(disk).toContainText('8 replaced sectors'); await expect(disk.getByRole('figure')).toHaveCount(5)
+  await expect(disk.getByRole('meter')).toHaveAttribute('aria-valuenow', '72')
+  await disk.getByRole('figure', { name: 'Response time' }).locator('.plot').focus(); await page.keyboard.press('ArrowLeft')
+  await expect(disk.locator('.tip')).toContainText('ms')
+  await disk.getByText('Everything the drive reports').click(); await expect(disk.getByRole('region')).toContainText('Reallocated Sector Ct')
+  expect(await page.locator('.window-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  await card.getByRole('button').first().click(); await expect(card).toContainText('SD cards do not report their health'); await expect(card.getByRole('figure', { name: 'Drive temperature' })).toHaveCount(0)
+  await drives.getByRole('button', { name: 'Check health now' }).click(); await expect(disk).toContainText('Healthy')
+})
+test('drive alerts can be changed', async ({ page }) => {
+  await openIt(page); await page.getByRole('button', { name: 'Change alerts' }).click()
+  await page.getByLabel('Drive temperature above (°C)').fill('55'); await page.getByRole('switch', { name: 'A drive is wearing out or failing' }).click(); await page.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => { const { rules } = await engine(page); return [rules.drivetemp.limit, rules.health.on] }).toEqual([55, false])
+})

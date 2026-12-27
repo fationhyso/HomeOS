@@ -1,0 +1,10 @@
+{
+  "name": "HomeOS",
+  "short_name": "HomeOS",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#101016",
+  "theme_color": "#101016",
+  "icons": [{ "src": "icons/homeos-512.png", "sizes": "512x512", "type": "image/png" }]
+}

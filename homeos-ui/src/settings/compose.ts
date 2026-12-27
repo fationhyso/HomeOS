@@ -14,11 +14,10 @@ export interface ServiceForm {
 }
 export interface AppForm { name: string; title: string; icon: string; scheme: string; hostname: string; port: string; index: string; services: ServiceForm[] }
 
-/** The engine doubles dollar signs when it is read, yet saves what it is given as it is. Without this, `$` in a password grows on every save. */
-export const fromEngine = (yaml: string) => yaml.replace(/\$\$/g, () => '$')
-/** A new install is read twice, so an escaped dollar sign has to survive both. */
-export const toInstall = (yaml: string) => yaml.replace(/\$\$/g, () => '$$$$')
-const escapeDollar = (value: string) => value.replace(/\$(?!\{|(?:AppID|PUID|PGID|TZ|DefaultUserName|DefaultPassword)\b)/g, () => '$$')
+/** In the file `$$` stands for a real dollar sign, and `$NAME` for a setting. People see and type the plain sign. */
+const NAMED = String.raw`(?:\{|(?:AppID|PUID|PGID|TZ|DefaultUserName|DefaultPassword)\b)`
+const plainDollar = (value: string) => value.replace(new RegExp(String.raw`\$\$(?!${NAMED})`, 'g'), () => '$')
+const escapeDollar = (value: string) => value.replace(new RegExp(String.raw`(\$\$?${NAMED})|\$`, 'g'), (_, keep) => keep ?? '$$')
 
 const text = (node: unknown): string => {
   if (!isScalar(node)) return node === undefined || node === null || typeof node === 'object' ? '' : String(node)
@@ -52,8 +51,8 @@ function readNetwork(service: unknown) {
   return (isMap(networks) ? text(networks.items[0]?.key) : text(rows(networks)[0])) || 'default'
 }
 function readEnv(node: unknown): EnvRow[] {
-  if (isMap(node)) return node.items.map((pair, from) => ({ from, key: text(pair.key), value: text(pair.value) }))
-  return rows(node).map((item, from) => { const [key = '', ...value] = text(item).split('='); return { from, key, value: value.join('=') } })
+  if (isMap(node)) return node.items.map((pair, from) => ({ from, key: text(pair.key), value: plainDollar(text(pair.value)) }))
+  return rows(node).map((item, from) => { const [key = '', ...value] = text(item).split('='); return { from, key, value: plainDollar(value.join('=')) } })
 }
 
 export function readForm(yaml: string, lang: string): AppForm {
@@ -118,7 +117,7 @@ function writeList<T extends Row>(doc: Document, service: YAMLMap, key: string, 
   service.set(key, seq)
 }
 
-export function writeForm(yaml: string, before: AppForm, after: AppForm, installing: boolean) {
+export function writeForm(yaml: string, before: AppForm, after: AppForm) {
   if (same(before, after)) return yaml
   const doc = parseDocument(yaml)
   const own = (key: string, was: string, now: string, path = [key]) => { if (was !== now) doc.setIn(['x-casaos', ...path], now) }
@@ -141,7 +140,7 @@ export function writeForm(yaml: string, before: AppForm, after: AppForm, install
     if (!same(was.ports, now.ports)) writeList(doc, s, 'ports', was.ports, now.ports.filter((p) => p.host || p.container), writePort)
     if (!same(was.volumes, now.volumes)) writeList(doc, s, 'volumes', was.volumes, now.volumes.filter((v) => v.host || v.container), (r, o) => [writeVolume(r, o)])
     if (!same(was.devices, now.devices)) writeList(doc, s, 'devices', was.devices, now.devices.filter((d) => d.host || d.container), (r, o) => [writeDevice(r, o)])
-    if (!same(was.env, now.env)) writeEnv(doc, s, was.env, now.env.filter((e) => e.key.trim()), installing)
+    if (!same(was.env, now.env)) writeEnv(doc, s, was.env, now.env.filter((e) => e.key.trim()))
     if (!same(was.command, now.command)) { const words = now.command.filter(Boolean); put('command', !words.length ? undefined : words.length === 1 && isScalar(s.get('command', true)) ? words[0] : words) }
     if (was.privileged !== now.privileged) put('privileged', now.privileged || undefined)
     if (was.cpu !== now.cpu) put('cpu_shares', now.cpu || undefined)
@@ -157,8 +156,8 @@ export function writeForm(yaml: string, before: AppForm, after: AppForm, install
   return doc.toString({ lineWidth: 0 })
 }
 
-function writeEnv(doc: Document, service: YAMLMap, before: EnvRow[], after: EnvRow[], installing: boolean) {
-  const value = (row: EnvRow) => (installing ? escapeDollar(row.value) : row.value)
+function writeEnv(doc: Document, service: YAMLMap, before: EnvRow[], after: EnvRow[]) {
+  const value = (row: EnvRow) => escapeDollar(row.value)
   if (isSeq(service.get('environment', true))) { writeList(doc, service, 'environment', before, after, (r) => [`${r.key.trim()}=${value(r)}`]); return }
   const old = service.get('environment', true), next = doc.createNode({}) as YAMLMap
   for (const row of after) {
@@ -173,7 +172,6 @@ export const setTips = (yaml: string, tips: string) => { const doc = parseDocume
 
 const goodName = /^[a-z0-9][a-z0-9_-]*$/
 export const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+|-+$/g, '') || 'app'
-export const iconFor = (image: string) => `https://icon.casaos.io/main/all/${splitImage(image)[0].split('/').pop()}.png`
 
 export const blankApp = () => 'services:\n  app:\n    image: ""\n    network_mode: bridge\n    restart: unless-stopped\nx-casaos:\n  main: app\n  author: self\n  category: self\n  scheme: http\n  index: /\n'
 
@@ -200,7 +198,7 @@ export function importCompose(source: string) {
   if (named && isMap(doc.get('x-casaos'))) return source
   const name = named ? text(doc.get('name')) : slug(key)
   if (!named) { doc.delete('name'); (doc.contents as YAMLMap).items.unshift(doc.createPair('name', name) as never) }
-  if (!isMap(doc.get('x-casaos'))) doc.set('x-casaos', doc.createNode({ main: key, author: 'self', category: 'self', icon: iconFor(text(at(first.value, 'image'))), scheme: 'http', index: '/', port_map: firstPort(first.value) ?? '', title: { en_us: key } }))
+  if (!isMap(doc.get('x-casaos'))) doc.set('x-casaos', doc.createNode({ main: key, author: 'self', category: 'self', scheme: 'http', index: '/', port_map: firstPort(first.value) ?? '', title: { en_us: key } }))
   // Folders without a full address on this server get one where CasaOS keeps such things.
   for (const { value } of services.items) for (const item of rows(at(value, 'volumes'))) {
     if (!isScalar(item)) continue

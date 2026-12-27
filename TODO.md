@@ -1,8 +1,51 @@
 # HomeOS: what is left to do
 
-Paused on 26 December 2026.
+Updated on 27 December 2026.
 
 ## Where things stand
+
+HomeOS no longer uses CasaOS. It has its own engine (`homeos-engine/`) and runs as one container.
+The owner chose this on 27 December 2026. It replaces "CasaOS services unchanged" in the original design.
+
+- **Step 1, core:** done. Account and sign-in, live numbers, wallpapers, settings, and every Docker app with start, stop, restart, logs and terminal.
+- **Added on request:** real app icons (and a picker), history charts, alerts with optional ntfy messages, and several devices paired over an encrypted link.
+- **Step 2, apps:** done. App Store with extra sources, install, update, uninstall, settings and tips. Only apps HomeOS installed can be changed or removed.
+- **Step 3, Files:** done. Browse, upload, download, copy, move, rename, delete, view pictures, video and music, edit text.
+- **Step 3, Storage:** done. List drives, connect (remembered after a restart), disconnect, and erase as ext4 or exFAT. Tried on virtual disks only, not yet on a real one.
+- **Step 4, moving over from CasaOS:** done. Settings copies the wallpaper, app order, links and running CasaOS apps. The owner had CasaOS removed from the first server on 27 December 2026.
+- **Drive monitoring:** speed, activity, response time, space and temperature every minute, SMART health every hour, with alerts. Tested with made-up SMART reports only: the first server has just an SD card.
+- **Weather:** next to the clock, from Open-Meteo. The place is rounded to about 10 km and nothing is asked before one is chosen.
+
+## Known limits
+
+- Uploading or sharing whole folders is not possible yet. Deleted files do not go to a bin.
+- Apps from elsewhere (CasaOS, or your own Compose files) can be opened, started and stopped, but not changed or removed.
+- The app catalogue is the public one at casaos.app, read directly. Other sources can be added.
+
+## Rules the engine keeps
+
+- Setup needs the code printed in the server's log, so nobody else on the network can claim a new HomeOS.
+- Only home networks and Tailscale are answered. The port is published on IPv4 only, because Docker hides the sender over IPv6.
+- HomeOS never lists or controls its own container.
+- The server terminal's password is never part of an address or a log.
+- Files may only change things under /DATA, /home, /mnt, /media and /srv, never the main folders themselves or anything holding a connected drive. The rest is view-only.
+- Links inside the server's files are followed as the server would, never into HomeOS's own container.
+- Never test the delete rules against the real disk. Use a Docker volume as `HOST_ROOT`.
+- Erasing is only tested on virtual disks, in a container that cannot open real ones.
+- Restart and shutdown are tested by the owner only.
+
+## Useful to know
+
+- **Start or update:** `docker compose up -d --build`, then http://<server>:8180
+- **README pictures:** `homeos-ui/screenshots.mjs` takes them from the fake engine. Never use a real server for them.
+- **Tests:** in `homeos-ui/`, `./run npx vitest run` and `PARTS=3 ./e2e.sh chromium phone` (4 parts overload a Pi 5). In `homeos-engine/`, `npm test` with Node 24.
+- **Removed:** the tests against a real CasaOS (`e2e-real/`), which no longer apply. They remain in the git history.
+
+---
+
+# Before the change: notes from 26 December 2026
+
+## Where things stood
 
 - **Stage 1, home screen:** done, reviewed and tested.
 - **Stage 2, App Store, app settings, Custom Install, and Terminal & Logs:** done, and tested on real CasaOS.

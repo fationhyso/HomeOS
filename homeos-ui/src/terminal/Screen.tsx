@@ -32,7 +32,7 @@ export function Screen({ address, resizes, onAgain }: { address: (cols: number, 
         setState('open'); clearTimeout(quiet)
         if (saysGoodbye(end)) quiet = setTimeout(() => setState('ended'), 700)
       }
-      socket.onclose = () => { clearTimeout(quiet); if (!gone) setState((s) => (s === 'ended' ? s : 'lost')) }
+      socket.onclose = ({ code }) => { clearTimeout(quiet); if (!gone) setState((s) => (s === 'ended' || code === 1000 ? 'ended' : 'lost')) }
       term.onData(send)
       term.onResize(({ cols, rows }) => { if (resizes) send(JSON.stringify({ type: 'resize', cols, rows })) })
       const watch = new ResizeObserver(() => { if (resizes && box.current?.offsetWidth) fit.fit() })

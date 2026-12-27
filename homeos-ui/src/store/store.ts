@@ -73,7 +73,7 @@ export function movePorts(yaml: string, moves: (Port & { to: string })[]) {
   return doc.toString({ lineWidth: 0 })
 }
 
-/** CasaOS's own source cannot be removed. */
+/** The list HomeOS starts with cannot be removed. */
 export const isOwnSource = (url: string) => /^https?:\/\/(casaos\.app\/|github\.com\/IceWhaleTech\/)/i.test(url)
 export function sourceName(url: string) {
   if (isOwnSource(url)) return 'CasaOS'
