@@ -5,12 +5,12 @@ export interface Series { key: string; name: string; color: string }
 const TOP = 10, BOTTOM = 22, RIGHT = 10, HEIGHT = 150
 
 /** One measure over time. Pointing at it, or using the arrow keys, reads out the values. */
-export function Chart({ title, points, series, from, to, bucket, show, max, limit, time, wide }: { title: string; points: Point[]; series: Series[]; from: number; to: number; bucket: number; show: (v: number) => string; max?: number; limit?: number; time: (t: number, full?: boolean) => string; wide?: boolean }) {
+export function Chart({ title, points, series, from, to, bucket, show, max, limit, time, wide, scale = niceBytes }: { scale?: (highest: number) => number; title: string; points: Point[]; series: Series[]; from: number; to: number; bucket: number; show: (v: number) => string; max?: number; limit?: number; time: (t: number, full?: boolean) => string; wide?: boolean }) {
   const LEFT = max ? 46 : 68
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(320), [at, setAt] = useState(-1), id = useId()
   useEffect(() => { const watch = new ResizeObserver(([e]) => setWidth(Math.max(200, e!.contentRect.width))); watch.observe(box.current!); return () => watch.disconnect() }, [])
   const usable = points.filter((p) => series.some((s) => typeof p[s.key] === 'number'))
-  const top = max ?? niceBytes(Math.max(...usable.flatMap((p) => series.map((s) => p[s.key] ?? 0)), 0))
+  const top = max ?? scale(Math.max(...usable.flatMap((p) => series.map((s) => p[s.key] ?? 0)), 0))
   const x = (t: number) => LEFT + ((t - from) / Math.max(1, to - from)) * (width - LEFT - RIGHT), y = (v: number) => TOP + (1 - Math.min(1, v / top)) * (HEIGHT - TOP - BOTTOM)
   const latest = usable.at(-1), current = usable[at]
   const point = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); setAt(nearest(usable, from + ((e.clientX - r.left - LEFT) / (r.width - LEFT - RIGHT)) * (to - from))) }

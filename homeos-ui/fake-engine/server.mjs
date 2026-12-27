@@ -40,9 +40,9 @@ function reset() {
       scheme: 'http', hostname: '', port: String(9000 + i), index: '/', image: t.toLowerCase() + ':1', store_app_id: t.toLowerCase(), is_uncontrolled: false,
     })).concat([{ name: 'oldapp', app_type: 'v1app', title: { en_us: 'Old app' }, icon: '', status: 'running', scheme: 'http', hostname: '', port: '9100', index: '/', image: 'old:1' }]),
     usbAuto: 'False', port: '80', sent: 1e6, recv: 5e6, letters: [], installs: [], installed: [], taken: [], terminals: [], extraLog: '',
-    casaos: { found: false }, erased: null,
+    casaos: { found: false }, erased: null, checks: 0, diskHealth: 'worn',
     drives: [{ id: 'd1', path: '/dev/mmcblk0', name: 'Card', size: 6e10, usb: false, system: true, format: 'The server runs from this drive.', parts: [{ path: '/dev/mmcblk0p2', name: 'rootfs', type: 'ext4', size: 6e10, used: 3e10, mount: '/', can: '' }] }, { id: 'd2', path: '/dev/sda', name: 'Fast Stick', size: 1e12, usb: true, system: false, format: '', parts: [{ path: '/dev/sda1', name: 'Photos', type: 'ext4', size: 1e12, used: null, mount: '', can: 'connect' }] }],
-    alerts: [], rules: { cpu: { on: true, limit: 90, minutes: 10 }, mem: { on: true, limit: 90, minutes: 10 }, disk: { on: true, limit: 90, minutes: 1 }, temp: { on: true, limit: 80, minutes: 5 }, offline: { on: true, limit: 0, minutes: 3 }, send: '' },
+    alerts: [], rules: { cpu: { on: true, limit: 90, minutes: 10 }, mem: { on: true, limit: 90, minutes: 10 }, disk: { on: true, limit: 90, minutes: 1 }, temp: { on: true, limit: 80, minutes: 5 }, drivetemp: { on: true, limit: 70, minutes: 10 }, health: { on: true, limit: 0, minutes: 1 }, offline: { on: true, limit: 0, minutes: 3 }, send: '' },
     devices: [], controllers: [], hereName: 'home', far: { calls: [], custom: {} },
     sources: [{ id: 0, url: 'https://casaos.app/store/main.zip' }],
   }
@@ -67,8 +67,14 @@ const stats = (total, system, usage) => ({ cpu_stats: { cpu_usage: { total_usage
 const NAS = 'b'.repeat(16)
 function history(range) {
   const [span, bucket] = { '1h': [3600, 60], '12h': [43200, 300], '24h': [86400, 600], '1w': [604800, 3600], '30d': [2592000, 21600] }[range], to = now(), from = to - span
-  const points = Array.from({ length: Math.floor(span / bucket) }, (_, i) => ({ t: from + i * bucket, cpu: 30 + 25 * Math.sin(i / 5), mem: 50, disk: 62, temp: 48, up: 3e4, down: 9e5 })).filter((_, i) => i < 20 || i > 29)
+  const points = Array.from({ length: Math.floor(span / bucket) }, (_, i) => ({ t: from + i * bucket, cpu: 30 + 25 * Math.sin(i / 5), mem: 50, disk: 62, temp: 48, up: 3e4, down: 9e5 })).filter((_, i) => state.steady || i < 20 || i > 29)
   return { from, to, bucket, points, apps: [{ name: 'immich', cpu: 4.2, mem: 9e8, cpuTop: 40.5, memTop: 1.1e9 }, { name: 'jellyfin', cpu: 1, mem: 4e8, cpuTop: 3, memTop: 5e8 }] }
+}
+function driveReport(range) {
+  const h = history(range), points = (k) => h.points.map(({ t }, i) => ({ t, used: 52 + k * 20, read: 4e6 * (1 + Math.sin(i / 4)) * (k + 1), write: 1.5e6 * (1 + Math.cos(i / 6)), busy: 12 + 9 * Math.sin(i / 4), rwait: k ? 7 + 3 * Math.sin(i / 3) : 0.6, wwait: i === 5 ? null : 3 + k * 6 + Math.cos(i / 5), temp: k ? 38 + 2 * Math.sin(i / 9) : null }))
+  return { from: h.from, to: h.to, bucket: h.bucket, drives: [
+    { id: 'c1', device: 'mmcblk0', name: 'SD card', kind: 'SD card', size: 6e10, system: true, parts: [{ mount: '/', size: 5.9e10, used: 3.1e10 }], health: { state: 'unknown', text: 'SD cards do not report their health', facts: [], readings: [], checked: now() - 600 }, points: points(0) },
+    { id: 'c2', device: 'sda', name: 'WD Red Plus', kind: 'Hard drive', size: 4e12, system: false, parts: [{ mount: '/mnt/Media', size: 3.9e12, used: 2.8e12 }], points: points(1), health: { state: state.diskHealth, text: state.diskHealth === 'good' ? 'No problems reported' : '8 replaced sectors', facts: [['Powered on', '12,345 hours'], ['Times started', '80'], ['Replaced sectors', state.diskHealth === 'good' ? '0' : '8'], ['Sectors waiting to be replaced', '0'], ['Unreadable sectors', '0']], readings: [['Reallocated Sector Ct', '8 (199, limit 140)'], ['Power On Hours', '12345 (84, limit 0)']], checked: now() - 600 } }] }
 }
 function weather() {
   const w = state.custom.weather
@@ -184,6 +190,8 @@ function route(method, path, query, body) {
       state.devices.push({ id: NAS, name: 'nas', host: '10.0.0.9', online: true, refused: false, lastSeen: Date.now(), version: '0.2.0' }); return ok({ id: NAS })
     case 'GET /v1/icons': return ok(['gitea', 'grafana', 'grafana-loki', 'immich'])
     case 'GET /v1/monitoring/history': return ok(history(query.get('range')))
+    case 'GET /v1/monitoring/drives': return ok(driveReport(query.get('range')))
+    case 'POST /v1/monitoring/drives/check': state.checks++; state.diskHealth = 'good'; return ok('')
     case 'GET /v1/monitoring/alerts': return ok({ alerts: state.alerts, rules: state.rules })
     case 'PUT /v1/monitoring/rules': state.rules = body; return ok(body)
     case 'POST /v1/monitoring/test': return ok('')

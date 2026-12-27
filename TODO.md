@@ -12,7 +12,8 @@ The owner chose this on 27 December 2026. It replaces "CasaOS services unchanged
 - **Step 2, apps:** done. App Store with extra sources, install, update, uninstall, settings and tips. Only apps HomeOS installed can be changed or removed.
 - **Step 3, Files:** done. Browse, upload, download, copy, move, rename, delete, view pictures, video and music, edit text.
 - **Step 3, Storage:** done. List drives, connect (remembered after a restart), disconnect, and erase as ext4 or exFAT. Tried on virtual disks only, not yet on a real one.
-- **Step 4, moving over from CasaOS:** done. Settings copies the wallpaper, app order, links and running CasaOS apps. CasaOS stays installed until the owner says otherwise.
+- **Step 4, moving over from CasaOS:** done. Settings copies the wallpaper, app order, links and running CasaOS apps. The owner had CasaOS removed from the first server on 27 December 2026.
+- **Drive monitoring:** speed, activity, response time, space and temperature every minute, SMART health every hour, with alerts. Tested with made-up SMART reports only: the first server has just an SD card.
 - **Weather:** next to the clock, from Open-Meteo. The place is rounded to about 10 km and nothing is asked before one is chosen.
 
 ## Known limits
@@ -36,6 +37,7 @@ The owner chose this on 27 December 2026. It replaces "CasaOS services unchanged
 ## Useful to know
 
 - **Start or update:** `docker compose up -d --build`, then http://<server>:8180
+- **README pictures:** `homeos-ui/screenshots.mjs` takes them from the fake engine. Never use a real server for them.
 - **Tests:** in `homeos-ui/`, `./run npx vitest run` and `PARTS=3 ./e2e.sh chromium phone` (4 parts overload a Pi 5). In `homeos-engine/`, `npm test` with Node 24.
 - **Removed:** the tests against a real CasaOS (`e2e-real/`), which no longer apply. They remain in the git history.
 

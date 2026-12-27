@@ -6,12 +6,13 @@ import { toast } from '../ui/toast'
 import type { App } from './apps'
 import { Chart } from './Chart'
 import type { Point } from './chartMath'
+import { DriveMonitoring } from './DriveHealth'
 import { size } from './Widgets'
 
 const RANGES = [['1h', '1 hour'], ['12h', '12 hours'], ['24h', '24 hours'], ['1w', '1 week'], ['30d', '30 days']] as const
 type Range = (typeof RANGES)[number][0]
 interface Rule { on: boolean; limit: number; minutes: number }
-interface Rules { cpu: Rule; mem: Rule; disk: Rule; temp: Rule; offline: Rule; send: string }
+interface Rules { cpu: Rule; mem: Rule; disk: Rule; temp: Rule; drivetemp?: Rule; health?: Rule; offline: Rule; send: string }
 export interface Alert { id: number; text: string; began: number; ended: number | null }
 interface History { from: number; to: number; bucket: number; points: Point[]; apps: { name: string; cpu: number; mem: number; cpuTop: number; memTop: number }[] }
 
@@ -69,6 +70,7 @@ export function MonitoringPanel({ apps }: { apps: App[] }) {
     {data && <button className="value" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'Hide the numbers' : 'Show the numbers as a table'}</button>}
     {data && table && <div className="numbers" tabIndex={0} role="region" aria-label="Readings"><table><thead><tr>{['Time', t('CPU'), t('RAM'), 'Temperature', t('Storage'), t('Down'), t('Up')].map((h) => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{[...data.points].reverse().map((p) => <tr key={p.t}><th>{time(p.t, true)}</th>{([['cpu', percent], ['mem', percent], ['temp', degrees], ['disk', percent], ['down', rate], ['up', rate]] as const).map(([k, f]) => <td key={k}>{typeof p[k] === 'number' ? f(p[k]!) : '–'}</td>)}</tr>)}</tbody></table></div>}
+    <DriveMonitoring range={range} time={time} limits={{ disk: limit(rules?.disk), heat: limit(rules?.drivetemp) }} />
     {data && data.apps.length > 0 && <section><h3>{t('Apps')}</h3><div className="numbers"><table><thead><tr><th>Name</th><th>{t('CPU')}, average</th><th>{t('CPU')}, highest</th><th>{t('RAM')}, average</th><th>{t('RAM')}, highest</th></tr></thead>
       <tbody>{data.apps.map((a) => <tr key={a.name}><th>{titleOf(a.name)?.title ?? a.name}</th><td>{a.cpu.toFixed(1)}%</td><td>{a.cpuTop.toFixed(1)}%</td><td>{size(a.mem)}</td><td>{size(a.memTop)}</td></tr>)}</tbody></table></div></section>}
     <section><div className="apps-head"><h3>Alerts</h3>{rules && !editing && <button className="value" onClick={() => setEditing(true)}>Change alerts</button>}</div>
@@ -79,15 +81,15 @@ export function MonitoringPanel({ apps }: { apps: App[] }) {
   </div>
 }
 
-const NAMES = [['cpu', 'CPU above', '%'], ['mem', 'Memory above', '%'], ['disk', 'Storage above', '%'], ['temp', 'Temperature above', '°C'], ['offline', 'A paired device is offline', '']] as const
+const NAMES = [['cpu', 'CPU above', '%'], ['mem', 'Memory above', '%'], ['disk', 'Storage above', '%'], ['temp', 'Temperature above', '°C'], ['drivetemp', 'Drive temperature above', '°C'], ['health', 'A drive is wearing out or failing', ''], ['offline', 'A paired device is offline', '']] as const
 function RulesForm({ rules, onDone }: { rules: Rules; onDone: (saved?: Rules) => void }) {
   const [now, setNow] = useState(rules), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const change = (key: (typeof NAMES)[number][0], part: Partial<Rule>) => setNow({ ...now, [key]: { ...now[key], ...part } })
+  const change = (key: (typeof NAMES)[number][0], part: Partial<Rule>) => setNow({ ...now, [key]: { ...now[key], ...part } as Rule })
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(''); try { await work() } catch (e) { setError((e as Error).message) } finally { setBusy(false) } }
   return <form className="inline rules" onSubmit={(e) => { e.preventDefault(); void run(async () => onDone((await api.put('/v1/monitoring/rules', now)).data)) }}>
-    {NAMES.map(([key, name, unit]) => <div className="rule" key={key}><label><input type="checkbox" className="switch" role="switch" checked={now[key].on} onChange={(e) => change(key, { on: e.target.checked })} /> {name}</label>
-      <span>{unit && <label><input type="number" aria-label={`${name} (${unit})`} min={1} max={150} required disabled={!now[key].on} value={now[key].limit} onChange={(e) => change(key, { limit: e.target.valueAsNumber })} /> {unit}</label>}
-        <label>for <input type="number" aria-label={`${name}: minutes`} min={1} max={60} required disabled={!now[key].on} value={now[key].minutes} onChange={(e) => change(key, { minutes: e.target.valueAsNumber })} /> min</label></span></div>)}
+    {NAMES.flatMap(([key, name, unit]) => { const rule = now[key]; return rule ? [{ key, name, unit, rule }] : [] }).map(({ key, name, unit, rule }) => <div className="rule" key={key}><label><input type="checkbox" className="switch" role="switch" checked={rule.on} onChange={(e) => change(key, { on: e.target.checked })} /> {name}</label>
+      <span>{unit && <label><input type="number" aria-label={`${name} (${unit})`} min={1} max={150} required disabled={!rule.on} value={rule.limit} onChange={(e) => change(key, { limit: e.target.valueAsNumber })} /> {unit}</label>}
+        {key !== 'health' && <label>for <input type="number" aria-label={`${name}: minutes`} min={1} max={60} required disabled={!rule.on} value={rule.minutes} onChange={(e) => change(key, { minutes: e.target.valueAsNumber })} /> min</label>}</span></div>)}
     <label className="field">Also send alerts to (optional)<input type="url" placeholder="https://ntfy.sh/your-secret-topic" value={now.send} onChange={(e) => setNow({ ...now, send: e.target.value.trim() })} /></label>
     <small>Works with the free ntfy app for phones. Anyone who knows the address can read the alerts, so pick a name nobody can guess.</small>
     {error && <p role="alert" className="error">{error}</p>}

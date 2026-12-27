@@ -81,11 +81,15 @@ export async function hardware() {
   return { drive_model: model.trim(), arch: arch() === 'x64' ? 'amd64' : arch() }
 }
 
+const ON_HOST = ['nsenter', '-t', '1', '-m', '-u', '-n', '-i', '--']
 /** Runs one command on the server itself and hands back what it said. */
-export async function hostRun(command: string[]) {
+export const hostRun = (command: string[]) => helper(ON_HOST, command)
+/** Runs one of HomeOS's own programs where it can reach the server's drives. */
+export const driveRun = (command: string[]) => helper(command.slice(0, 1), command.slice(1))
+async function helper(entry: string[], command: string[]) {
   const me = await docker('GET', `/containers/${hostname()}/json`)
   const { Id } = await docker('POST', '/containers/create', {
-    Image: me.Image, Entrypoint: ['nsenter', '-t', '1', '-m', '-u', '-n', '-i', '--'], Cmd: command, Env: ['LC_ALL=C'], Labels: { [SELF]: 'helper' },
+    Image: me.Image, Entrypoint: entry, Cmd: command, Env: ['LC_ALL=C'], Labels: { [SELF]: 'helper' },
     HostConfig: { Privileged: true, PidMode: 'host' },
   })
   try {
@@ -100,7 +104,7 @@ export async function hostRun(command: string[]) {
 export async function onHost(command: string[], wait = false) {
   const me = await docker('GET', `/containers/${hostname()}/json`)
   const { Id } = await docker('POST', '/containers/create', {
-    Image: me.Image, Entrypoint: ['nsenter', '-t', '1', '-m', '-u', '-n', '-i', '--'], Cmd: command, Labels: { [SELF]: 'helper' },
+    Image: me.Image, Entrypoint: ON_HOST, Cmd: command, Labels: { [SELF]: 'helper' },
     HostConfig: { Privileged: true, PidMode: 'host', AutoRemove: !wait },
   })
   await docker('POST', `/containers/${Id}/start`)

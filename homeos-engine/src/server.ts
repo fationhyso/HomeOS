@@ -15,13 +15,14 @@ import { Catalogue } from './catalogue.ts'
 import { HOST_PROC, HOST_ROOT, Installed } from './compose.ts'
 import { CasaOS } from './casaos.ts'
 import { Files } from './files.ts'
+import { Drives } from './drives.ts'
 import { Storage } from './storage.ts'
 import { Weather, readChoice } from './weather.ts'
 import { docker } from './docker.ts'
 import { Devices, allowedByLink } from './devices.ts'
 import { Icons } from './icons.ts'
 import { Monitor, RANGES, readRules, sendMessage } from './monitor.ts'
-import { Meter, hardware, hostAddresses, hostRun, onHost, utilization } from './system.ts'
+import { Meter, driveRun, hardware, hostAddresses, hostRun, onHost, utilization } from './system.ts'
 import { appShell, hostShell, hostSignIn, sizeFrom } from './terminal.ts'
 
 export const VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
@@ -58,6 +59,7 @@ export function startServer({ dataDir, webDir, port, linkPort, name = 'HomeOS' }
   mkdirSync(pictures, { recursive: true })
   const devices = new Devices(dataDir, name), icons = new Icons(dataDir), monitor = new Monitor(dataDir), catalogue = new Catalogue(dataDir), files_ = new Files(HOST_ROOT, HOST_PROC), installed = new Installed(dataDir, files_)
   const weather = new Weather(), casaos = new CasaOS(files_), storage = new Storage(hostRun, files_, { root: HOST_ROOT, proc: HOST_PROC, dataDir })
+  const drives = new Drives(driveRun, { proc: HOST_PROC, root: HOST_ROOT })
   const appsNow = async () => new Set((await listApps()).map((a) => a.name))
   /** Running apps that use a folder or something in it. */
   async function usersOf(folder: string) {
@@ -218,6 +220,13 @@ export function startServer({ dataDir, webDir, port, linkPort, name = 'HomeOS' }
       case 'GET /v1/features': return ok(FEATURES)
       case 'GET /v1/icons': return ok(icons.names())
       case 'GET /v1/monitoring/history': { const range = q.get('range') ?? '1h'; if (!Object.hasOwn(RANGES, range)) throw new Refused('Unknown time range.'); return ok(monitor.history(range, Date.now() / 1000)) }
+      case 'GET /v1/monitoring/drives': {
+        const range = q.get('range') ?? '1h', now = Date.now() / 1000
+        if (!Object.hasOwn(RANGES, range)) throw new Refused('Unknown time range.')
+        const { span, bucket } = RANGES[range]!
+        return ok({ from: Math.floor((now - span) / bucket) * bucket, to: Math.floor(now), bucket, drives: (await drives.list()).map((d) => ({ ...d, health: drives.healthOf(d) ?? null, points: monitor.drive(d.id, range, now) })) })
+      }
+      case 'POST /v1/monitoring/drives/check': await drives.check(Date.now() / 1000); return ok()
       case 'GET /v1/monitoring/alerts': return ok({ alerts: monitor.alerts(), rules: rules() })
       case 'PUT /v1/monitoring/rules': accounts.setCustom('alerts', readRules(await json())); return ok(rules())
       case 'POST /v1/monitoring/test': {
@@ -427,13 +436,17 @@ export function startServer({ dataDir, webDir, port, linkPort, name = 'HomeOS' }
   const meter = new Meter(), loads: Readings = new Map()
   async function measure() {
     try {
-      const [sample, rows] = await Promise.all([meter.read(dataDir), readUsage(loads).catch(() => [])]), now = Date.now() / 1000
+      const [sample, rows, { disks, samples }] = await Promise.all([meter.read(dataDir), readUsage(loads).catch(() => []), drives.sample(Date.now() / 1000)]), now = Date.now() / 1000
       if (!sample) return // the first reading only gives a starting point
-      monitor.add(now, sample, appLoads(rows)); monitor.check(now, rules())
+      monitor.add(now, sample, appLoads(rows), samples); monitor.check(now, rules())
+      monitor.checkDrives(now, rules(), disks.map((d) => { const h = drives.healthOf(d); return { id: d.id, name: d.name, system: d.system, problem: h && (h.state === 'failing' || h.state === 'worn') ? h.text : '' } }))
     } catch (e) { note(`The history could not be saved: ${(e as Error).message}`) }
   }
   void measure()
   const measuring = setInterval(measure, 60_000)
+  const examine = () => void drives.check(Date.now() / 1000).catch((e: Error) => note(`The health of the drives could not be read: ${e.message}`))
+  examine()
+  const examining = setInterval(examine, 3600_000)
   async function visit() {
     await devices.look()
     const now = Date.now(), { offline } = rules()
@@ -460,7 +473,7 @@ export function startServer({ dataDir, webDir, port, linkPort, name = 'HomeOS' }
   // Notices connections that vanished without a goodbye.
   const alive = new WeakSet<WebSocket>()
   const pinging = setInterval(() => { for (const ws of live.keys()) { if (alive.has(ws)) { ws.terminate(); continue } alive.add(ws); ws.once('pong', () => alive.delete(ws)); ws.ping() } }, 30_000)
-  server.on('close', () => { for (const t of [ticking, pinging, measuring, visiting, freshening, restocking, reconnecting]) clearInterval(t); for (const ws of live.keys()) ws.terminate(); devices.close(); link.close(); link.closeAllConnections(); monitor.close() })
+  server.on('close', () => { for (const t of [ticking, pinging, measuring, examining, visiting, freshening, restocking, reconnecting]) clearInterval(t); for (const ws of live.keys()) ws.terminate(); devices.close(); link.close(); link.closeAllConnections(); monitor.close() })
 
   server.listen(port, () => {
     note(`HomeOS ${VERSION} is ready on port ${(server.address() as any).port}`)

@@ -12,6 +12,8 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-bookworm-slim
 WORKDIR /app
+# Reads the health report of hard drives and SSDs.
+RUN apt-get update && apt-get install -y --no-install-recommends smartmontools && rm -rf /var/lib/apt/lists/*
 COPY --from=docker:29.10.2-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/bin/docker-compose
 COPY --from=parts /app/node_modules node_modules
 COPY homeos-engine/package.json ./
